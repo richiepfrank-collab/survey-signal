@@ -100,16 +100,21 @@ images ─► bounded overlapping tiles ─► local RT-DETR detector ─► sea
 
 - `backend/` — FastAPI app, detection pipeline, georeferencing, exports
 - `frontend/` — single-file review UI with vendored Leaflet 1.9.4 (BSD-2-Clause; no build step, no CDN)
-- `scripts/` — model staging and dataset-label conversion
+- `scripts/` — model staging, dataset-label conversion, fine-tuning, and evaluation
 - `data/` — open dataset sources ([data/README.md](data/README.md))
 
 ## Training your own model
 
-See [data/README.md](data/README.md) for open datasets (Baur et al. 2026 seeded-minefield benchmark, Demining Research Community), then:
+[docs/TRAINING.md](docs/TRAINING.md) has the full recipe for fine-tuning on SULAND_v2 and
+scoring the result on a held-out site:
 
 ```bash
-python scripts/prepare_labels.py --source <dataset_dir> --out data/yolo
+python scripts/train.py --data datasets/SULAND_v2 --init models/rtdetr-r18vd --out models/rtdetr-r18-suland
+python scripts/evaluate.py --model models/rtdetr-r18-suland --data datasets/SULAND_v2 --split data-ood/val
 ```
+
+Other open datasets are listed in [data/README.md](data/README.md). Datasets with COCO
+annotations can be converted with `scripts/prepare_labels.py`.
 
 ## Status
 

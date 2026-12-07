@@ -29,3 +29,18 @@ Then run Survey Signal offline:
 ```bash
 MINEMARK_MODEL=models/rtdetr-r18vd minemark serve
 ```
+
+## Fine-tuned model
+
+Produced by `scripts/train.py` (see [docs/TRAINING.md](../docs/TRAINING.md)). Fill this in
+from `training_run.json` and the evaluation reports after each training run.
+
+| Field | Value |
+|---|---|
+| Model directory | `models/rtdetr-r18-suland/` |
+| Started from | `models/rtdetr-r18vd` (SHA-256 above) |
+| Training data | SULAND_v2 `data-iid/train` (CC-BY-4.0; academic research) |
+| `model.safetensors` SHA-256 | _not yet trained_ |
+| Code commit | _from `training_run.json`_ |
+| Held-out result (`data-ood/val`) | _AP50, recall, missed objects, false-alarm rate_ |
+| Known failure cases | _summarise `worst_images` from `eval-ood.json`_ |

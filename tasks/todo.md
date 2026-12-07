@@ -211,3 +211,23 @@ untrustworthy, without touching the detector or the disclaimer.
 - Known limits: flat-ground nadir model; `RelativeAltitude` is relative to the
   take-off point; previews of rotated or projected GeoTIFFs are placed by
   bounding box.
+
+## Fine-tuning pipeline — approved by owner 2026-12-06
+
+- [x] Replace the `scripts/train.py` gate with RT-DETR fine-tuning on SULAND_v2.
+- [x] Add `scripts/evaluate.py`: other-site scoring through the app's own detector.
+- [x] Document the GPU recipe in `docs/TRAINING.md`.
+- [ ] Run it on a GPU and record the result in `models/README.md` (owner).
+
+### 2026-12-06 — review
+
+- Training samples are tile-sized windows so training matches the app's 1024-px
+  tiled inference; `backend/detector.py` now follows the model's device so the
+  same code path evaluates on a GPU.
+- Verification: `pytest -q` 25 passed, including a one-epoch train → resume →
+  evaluate run with a tiny random model. A separate CPU run on synthetic
+  rectangles took validation AP50 from 0 to 0.43 in 320 steps, which shows the
+  box and label plumbing trains.
+- Not verified: anything on SULAND_v2 itself or on a GPU. The archive layout is
+  taken from the dataset card; the pretrained checkpoint, `--amp`, real training
+  time, and achievable accuracy are all untested here.
