@@ -148,6 +148,10 @@ def git_commit() -> str | None:
 
 def main(argv: list[str] | None = None) -> dict:
     args = parse_args(argv)
+    try:
+        import scipy  # noqa: F401 - RT-DETR's training loss needs it; fail before loading data
+    except ImportError as exc:
+        raise SystemExit("Training needs extra packages: pip install -e '.[train]'") from exc
     import torch
     from transformers import RTDetrForObjectDetection, RTDetrImageProcessor
 

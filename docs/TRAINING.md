@@ -29,7 +29,7 @@ tmux new -s train
 
 cd /workspace
 git clone https://github.com/richiepfrank-collab/survey-signal && cd survey-signal
-pip install -e ".[dev]"
+pip install -e ".[train]"
 
 # 1. Starting checkpoint (Apache-2.0)
 python scripts/stage_model.py --repo PekingU/rtdetr_r18vd --out models/rtdetr-r18vd
