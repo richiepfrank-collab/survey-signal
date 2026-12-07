@@ -1,0 +1,180 @@
+"""Tests for the training/evaluation scripts. The end-to-end run uses a tiny random model."""
+import json
+import random
+import sys
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import evaluate
+import yolo_data
+from yolo_data import Record
+
+
+def _make_split(split_dir: Path, n_images: int = 6, size=(1400, 1100)) -> None:
+    """Images with one dark square each; every third image is an object-free negative."""
+    (split_dir / "images" / "seq_a").mkdir(parents=True)
+    (split_dir / "labels" / "seq_a").mkdir(parents=True)
+    for i in range(n_images):
+        image = Image.new("RGB", size, (110, 130, 90))
+        name = f"seq_a/frame_{i:03d}"
+        if i % 3 != 2:
+            x, y = 200 + 150 * i, 300 + 60 * i
+            image.paste((30, 30, 30), (x, y, x + 60, y + 40))
+            cx, cy = (x + 30) / size[0], (y + 20) / size[1]
+            (split_dir / "labels" / f"{name}.txt").write_text(
+                f"{i % 2} {cx:.6f} {cy:.6f} {60 / size[0]:.6f} {40 / size[1]:.6f}\n")
+        image.save(split_dir / "images" / f"{name}.jpg")
+
+
+def test_load_split_reads_nested_images_boxes_and_negatives(tmp_path):
+    _make_split(tmp_path / "data-iid" / "train")
+    (tmp_path / "data-iid" / "ITA.yaml").write_text("names:\n  0: Butterfly\n  1: Starfish\n")
+    records = yolo_data.load_split(tmp_path / "data-iid" / "train")
+    assert len(records) == 6 and [bool(r.boxes) for r in records] == [True, True, False] * 2
+    cls, x1, y1, x2, y2 = records[1].boxes[0]
+    assert cls == 1 and (round(x1), round(y1), round(x2), round(y2)) == (350, 360, 410, 400)
+    names = yolo_data.read_class_names(tmp_path / "data-iid")
+    assert names == {0: "Butterfly", 1: "Starfish"}
+    assert yolo_data.describe(records, names)["objects_per_class"] == {"Butterfly": 2,
+                                                                      "Starfish": 2}
+
+
+def test_load_split_rejects_non_box_labels_and_missing_layout(tmp_path):
+    with pytest.raises(FileNotFoundError, match="images/"):
+        yolo_data.load_split(tmp_path)
+    _make_split(tmp_path / "train", n_images=1)
+    (tmp_path / "train" / "labels" / "seq_a" / "frame_000.txt").write_text("0 .1 .1 .2 .2 .3 .3\n")
+    with pytest.raises(ValueError, match="expected 5 values"):
+        yolo_data.load_split(tmp_path / "train")
+
+
+def test_positive_crops_contain_the_whole_object_and_stay_in_frame():
+    record = Record(Path("x.jpg"), 4000, 3000, [(0, 3900.0, 2950.0, 3990.0, 2995.0),
+                                                (1, 5.0, 5.0, 40.0, 30.0)])
+    rng = random.Random(1)
+    for _ in range(200):
+        crop = yolo_data.sample_crop(record, rng, tile=1024, positive_prob=1.0)
+        x0, y0, cw, ch = crop
+        assert 0 <= x0 and x0 + cw <= 4000 and 0 <= y0 and y0 + ch <= 3000
+        assert 768 <= cw <= 1280 and 768 <= ch <= 1280
+        kept = yolo_data.boxes_in_crop(record.boxes, crop)
+        assert kept, "a positive crop must keep the object it was drawn around"
+        assert all(0 <= b[1] < b[3] <= cw and 0 <= b[2] < b[4] <= ch for b in kept)
+
+
+def test_small_images_are_used_whole_and_cut_off_boxes_are_dropped():
+    record = Record(Path("x.jpg"), 640, 512, [(0, 100.0, 100.0, 140.0, 140.0)])
+    assert yolo_data.sample_crop(record, random.Random(0), tile=1024) == (0, 0, 640, 512)
+    # 10% of the box is inside the window: too little to count as a training target.
+    assert yolo_data.boxes_in_crop(record.boxes, (136, 0, 400, 400)) == []
+    assert yolo_data.boxes_in_crop(record.boxes, (110, 90, 400, 400)) == [(0, 0.0, 10.0, 30.0,
+                                                                           50.0)]
+
+
+def _records():
+    return [Record(Path("a.jpg"), 100, 100, [(0, 10.0, 10.0, 30.0, 30.0),
+                                             (0, 60.0, 60.0, 80.0, 80.0)]),
+            Record(Path("b.jpg"), 100, 100, [(1, 20.0, 20.0, 40.0, 40.0)]),
+            Record(Path("c.jpg"), 100, 100, [])]
+
+
+def test_perfect_predictions_score_one():
+    predictions = [[(0, 0.9, 10, 10, 30, 30), (0, 0.8, 60, 60, 80, 80)],
+                   [(1, 0.7, 20, 20, 40, 40)], []]
+    report = evaluate.summarize(_records(), predictions, {0: "a", 1: "b"}, conf=0.15)
+    assert report["map50"] == pytest.approx(1.0) and report["map50_95"] == pytest.approx(1.0)
+    assert report["recall"] == 1.0 and report["missed_objects"] == 0
+    assert report["negative_images_with_false_alarm"] == 0 and report["worst_images"] == []
+
+
+def test_misses_false_alarms_and_wrong_classes_are_counted():
+    predictions = [
+        [(0, 0.9, 10, 10, 30, 30),          # hit
+         (0, 0.10, 60, 60, 80, 80)],        # right place, but below the operating threshold
+        [(0, 0.8, 20, 20, 40, 40)],         # right place, wrong class
+        [(1, 0.6, 5, 5, 25, 25)],           # false alarm on an object-free image
+    ]
+    report = evaluate.summarize(_records(), predictions, {0: "a", 1: "b"}, conf=0.15)
+    a, b = report["per_class"]["a"], report["per_class"]["b"]
+    assert (a["true_positives"], a["false_positives"], a["missed"]) == (1, 1, 1)
+    assert (b["true_positives"], b["false_positives"], b["missed"]) == (0, 1, 1)
+    assert a["recall"] == 0.5 and b["recall"] == 0.0 and report["recall"] == pytest.approx(1 / 3)
+    # AP uses every detection, so the low-confidence hit still counts there: P/R points are
+    # (1, 0.5), (0.5, 0.5), (0.67, 1.0) -> envelope 1.0 up to recall 0.5, then 2/3.
+    assert a["ap50"] == pytest.approx((51 * 1.0 + 50 * 2 / 3) / 101)
+    assert b["ap50"] == 0.0
+    assert report["negative_images"] == 1 and report["negative_images_with_false_alarm"] == 1
+    assert [f["missed"] for f in report["worst_images"]] == [1, 1]
+
+
+def test_loose_boxes_lower_strict_ap_only():
+    records = [Record(Path("a.jpg"), 100, 100, [(0, 10.0, 10.0, 30.0, 30.0)])]
+    predictions = [[(0, 0.9, 10, 10, 30, 26)]]  # IoU 0.8 with the ground truth
+    report = evaluate.summarize(records, predictions, {0: "a"}, conf=0.15)
+    assert report["per_class"]["a"]["ap50"] == pytest.approx(1.0)
+    assert report["per_class"]["a"]["ap50_95"] == pytest.approx(0.7)  # passes 0.50 .. 0.80
+
+
+def test_training_refuses_the_held_out_site():
+    import train
+
+    with pytest.raises(SystemExit):
+        train.parse_args(["--data", "d", "--init", "i", "--out", "o",
+                          "--val-split", "data-ood/val"])
+
+
+def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    import train
+
+    data = tmp_path / "SULAND_v2"
+    for split in ("data-iid/train", "data-iid/val", "data-ood/val"):
+        _make_split(data / split)
+    (data / "data-iid" / "ITA.yaml").write_text("names:\n  0: Butterfly\n  1: Starfish\n")
+
+    # A tiny randomly initialised RT-DETR standing in for the staged COCO checkpoint.
+    torch.manual_seed(0)
+    config = transformers.RTDetrConfig(
+        backbone_config=transformers.RTDetrResNetConfig(
+            embedding_size=8, hidden_sizes=[8, 16, 24, 32], depths=[1, 1, 1, 1],
+            layer_type="basic", out_features=["stage2", "stage3", "stage4"]),
+        encoder_in_channels=[16, 24, 32], encoder_hidden_dim=32, d_model=32,
+        encoder_ffn_dim=32, decoder_ffn_dim=32, encoder_attention_heads=2,
+        decoder_attention_heads=2, decoder_layers=1, decoder_in_channels=[32, 32, 32],
+        num_queries=12, num_denoising=4, num_labels=80)
+    init = tmp_path / "init"
+    transformers.RTDetrForObjectDetection(config).save_pretrained(init)
+    transformers.RTDetrImageProcessor(size={"height": 160, "width": 160}).save_pretrained(init)
+
+    out = tmp_path / "model"
+    common = ["--data", str(data), "--init", str(init), "--out", str(out), "--batch-size", "2",
+              "--workers", "0", "--val-images", "4", "--warmup-steps", "2", "--device", "cpu"]
+    run = train.main([*common, "--epochs", "1"])
+    assert run["best"]["epoch"] == 1 and len(run["history"]) == 1
+    assert run["classes"] == {0: "Butterfly", 1: "Starfish"}
+    assert (out / "model.safetensors").exists() and (out / "preprocessor_config.json").exists()
+    saved = json.loads((out / "training_run.json").read_text())
+    assert len(saved["model_sha256"]) == 64 and saved["train"]["images_with_objects"] == 4
+
+    resumed = train.main([*common, "--epochs", "2", "--resume"])
+    assert [h["epoch"] for h in resumed["history"]] == [1, 2]
+
+    # The saved directory loads through the app's own offline loader and reports the new classes.
+    from backend import detector
+    monkeypatch.setattr(detector, "MODEL_PATH", str(out))
+    monkeypatch.setattr(detector, "_model", None)
+    _, model, _ = detector.get_model()
+    assert model.config.id2label == {0: "Butterfly", 1: "Starfish"}
+    monkeypatch.setattr(detector, "_model", None)
+
+    report = evaluate.main(["--model", str(out), "--data", str(data), "--device", "cpu",
+                            "--out", str(tmp_path / "reports" / "ood.json")])
+    assert report["images"] == 6 and report["objects"] == 4 and report["negative_images"] == 2
+    assert set(report["per_class"]) == {"Butterfly", "Starfish"}
+    assert json.loads((tmp_path / "reports" / "ood.json").read_text())["split"].endswith(
+        "data-ood/val")

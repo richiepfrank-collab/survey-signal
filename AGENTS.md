@@ -24,7 +24,9 @@ ruff check backend scripts tests
 - `backend/exports.py` — GeoJSON/KML (KML is hand-rolled XML; do not re-add simplekml) + Jinja2 HTML report. `DISCLAIMER` constant goes into every export.
 - `frontend/index.html` — single file, no build step; Leaflet is vendored under `frontend/vendor/leaflet/`. No external URLs in `src`/`href` (a test enforces this). The backdrop is the uploaded imagery via `/api/image/{id}/preview`; a tile basemap is opt-in through `MINEMARK_BASEMAP_URL`.
 - `scripts/prepare_labels.py` — dataset-label adapters (COCO done; add loaders only after inspecting released annotation artifacts).
-- `scripts/train.py` — explicit training gate until usable DRC ground truth is available.
+- `scripts/train.py` — RT-DETR fine-tuning on YOLO-format splits (tile-sized windows, best checkpoint by validation AP50). Refuses `data-ood` splits; keep it that way.
+- `scripts/evaluate.py` — scores a model with the app's own tiled detector (`backend.detector.detect_image`); AP and operating-point metrics are implemented in-repo and unit-tested.
+- `scripts/yolo_data.py` — YOLO split loader and training-window sampler shared by both.
 
 ## Hard constraints (safety-critical domain)
 

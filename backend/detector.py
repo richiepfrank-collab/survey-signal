@@ -82,6 +82,7 @@ def _nms(dets: list[Detection], iou_thr: float = 0.5) -> list[Detection]:
 def detect_image(image_path: str, conf: float = DEFAULT_CONF) -> list[Detection]:
     """Detect each bounded image tile and return full-image pixel coordinates."""
     processor, model, torch = get_model()
+    device = next(model.parameters()).device  # CPU when serving; a GPU during evaluation
     with open_tile_reader(image_path) as image:
         step = TILE - OVERLAP
         dets: list[Detection] = []
@@ -92,10 +93,10 @@ def detect_image(image_path: str, conf: float = DEFAULT_CONF) -> list[Detection]
                 tile = image.read_rgb(tx, ty, TILE, TILE)
                 if tile.size == 0:
                     continue
-                inputs = processor(images=tile, return_tensors="pt")
+                inputs = processor(images=tile, return_tensors="pt").to(device)
                 with torch.inference_mode():
                     outputs = model(**inputs)
-                target_sizes = torch.tensor([[tile.shape[0], tile.shape[1]]])
+                target_sizes = torch.tensor([[tile.shape[0], tile.shape[1]]], device=device)
                 result = processor.post_process_object_detection(
                     outputs, target_sizes=target_sizes, threshold=conf
                 )[0]

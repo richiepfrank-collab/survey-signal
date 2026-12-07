@@ -5,6 +5,9 @@ No data ships in this repo. All sources below are openly published; check each l
 For the locally staged DRC demo orthomosaic, its exact source, license,
 checksum, and training-label status are recorded in [DRC_PROVENANCE.md](DRC_PROVENANCE.md).
 
+**0. SULAND_v2 — the dataset the training recipe uses.**
+33,771 UAV/UGV RGB images with 12,433 boxes for PFM-1 and PMA-2 surface mines, in YOLO format, with an Italian training site and a separate USA site for held-out evaluation. CC-BY-4.0; the dataset card states it is intended for academic research. Recipe: [docs/TRAINING.md](../docs/TRAINING.md). Source: https://huggingface.co/datasets/SagarLekhak/SULAND_v2_RGB_Surface_Landmine_Dataset (paper: https://arxiv.org/abs/2607.28996).
+
 **1. Baur et al. 2026 — seeded-minefield UAV benchmark (the best starting point).**
 34 open multimodal UAV/geophysical datasets over a 143-item seeded test field, including RGB with ground truth. Follow the *Data Availability* section of the paper for the archive links and interactive web map: https://www.mdpi.com/2072-4292/18/13/2182
 
@@ -20,7 +23,7 @@ UAV RGB + thermal imagery with labels from the Binghamton University group's pub
 ```bash
 # after downloading a source into data/raw/<name>/
 python scripts/prepare_labels.py --source data/raw/<name> --out data/yolo
-# Fine-tuning is intentionally gated until object-level DRC labels are verified.
+# Fine-tuning: see docs/TRAINING.md (the DRC orthomosaic still has no object-level labels).
 MINEMARK_MODEL=models/rtdetr-r18vd minemark serve
 ```
 
