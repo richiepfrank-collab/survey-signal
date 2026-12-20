@@ -231,3 +231,60 @@ untrustworthy, without touching the detector or the disclaimer.
 - Not verified: anything on SULAND_v2 itself or on a GPU. The archive layout is
   taken from the dataset card; the pretrained checkpoint, `--amp`, real training
   time, and achievable accuracy are all untested here.
+
+## Project evaluation and next-steps plan — 2026-12-20, pending owner approval
+
+Baseline: `main` at 3e7205e, CI green, `pytest -q` 25 passed and
+`ruff check backend scripts tests` clean in a fresh Python 3.13 venv. The repo is
+public; no release tag exists.
+
+### Findings
+
+- **Review can record a decision against the wrong candidate.** The frontend keeps
+  the selected candidate as an index into the filtered list. Moving the confidence
+  slider (or any `refresh()`) rebuilds that list but keeps the index and the old
+  crop, so the next `y`/`n`/`u` applies to a different detection than the one on
+  screen (`frontend/index.html`, `refresh()`/`mark()`).
+- **Confirmed candidates without a position vanish from GeoJSON/KML.** Detections
+  from images with no GPS/CRS are skipped silently by `to_geojson`/`to_kml`; only
+  the HTML report mentions it. A confirmed hazard must never drop out of an export
+  unannounced.
+- **Slider hides work.** Counts and navigation cover only candidates above the
+  threshold, so pending candidates below it are invisible during review.
+- **Model provenance is a path, not an identity.** Images and the report record
+  `MINEMARK_MODEL` as a string; no checksum or training-run reference is stored.
+- **Large orthomosaics are slow and give no feedback.** One synchronous upload
+  request runs every tile (~400 tiles for the 312 MP DRC field), including
+  fully transparent no-data tiles, with no progress indication.
+- **The fine-tuned model has never been trained.** The SULAND_v2 pipeline is unit-
+  tested on synthetic data only; `models/README.md` still says "not yet trained".
+- **Docs are stale.** `AGENTS.md` priorities still list a LICENSE stub (the file
+  is already full Apache-2.0 text) and label converters that SULAND_v2 (YOLO
+  format) no longer needs; `docs/codex-log.md` repeats the 2026-07-18 migration
+  entry; `tasks/lessons.md` does not exist yet.
+
+### Plan
+
+- [ ] **1. Key the review selection by detection id** and re-select (or clear)
+  after every refresh, so a decision can only apply to the candidate on screen.
+  Add a headless-browser regression test that moves the slider and then confirms.
+- [ ] **2. Make missing positions loud in exports:** add the count and ids of
+  confirmed/unsure candidates without coordinates to the GeoJSON `properties` and
+  the KML description; warn in the UI before export. Unit-test both.
+- [ ] **3. Show hidden work:** display "N pending below threshold" and add a
+  "next pending" key so the queue can be worked to zero.
+- [ ] **4. Record model identity:** store the model's `model.safetensors` SHA-256
+  (and `training_run.json` if present) per image and print it in every export.
+- [ ] **5. Run the SULAND_v2 fine-tune (owner, GPU).** First a smoke run
+  (`--limit 200 --epochs 1`) to confirm the archive layout and `--amp`, then the
+  full run; record the `data-ood/val` result, SHA-256, and worst-image failure
+  cases in `models/README.md`. Quote only the other-site numbers.
+- [ ] **6. Large-ortho ingest:** skip tiles whose GeoTIFF mask is empty, and move
+  detection to a background job with a progress endpoint polled by the UI.
+- [ ] **7. Validate georeferencing on real DJI frames** (with surveyed points if
+  available); until then keep "not verified" in the README.
+- [ ] **8. Housekeeping:** refresh `AGENTS.md` priorities, dedupe the codex log,
+  create `tasks/lessons.md`, then tag a release once 1–4 land.
+
+Order rationale: 1–2 are safety defects in the human-review path and are small;
+5 is the largest open value but is owner/GPU-gated and can run in parallel.
