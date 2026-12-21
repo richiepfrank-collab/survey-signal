@@ -9,7 +9,7 @@ import threading
 import time
 
 import pytest
-from test_pipeline import _gps_jpeg
+from test_pipeline import _gps_jpeg, upload_and_wait
 
 from backend import detector
 from backend.detector import Detection
@@ -29,7 +29,7 @@ def server(tmp_path, monkeypatch):
     monkeypatch.delenv("MINEMARK_BASEMAP_URL", raising=False)
     confs = [0.9, 0.4]
     monkeypatch.setattr(detector, "get_model", lambda: None)
-    monkeypatch.setattr(detector, "detect_image", lambda path: [
+    monkeypatch.setattr(detector, "detect_image", lambda path, progress=None: [
         Detection(150 + 20 * i, 140, 170 + 20 * i, 160, conf=c, label="object")
         for i, c in enumerate(confs)])
     original = app_module.DATA_DIR
@@ -53,9 +53,7 @@ def server(tmp_path, monkeypatch):
         confs[:] = detection_confs
         path = _gps_jpeg(tmp_path / name, xmp={"RelativeAltitude": "+40.00",
                                                "GimbalYawDegree": "0.00"})
-        with path.open("rb") as handle:
-            assert api.post("/api/upload", files={"files": (name, handle, "image/jpeg")}
-                            ).status_code == 200
+        assert upload_and_wait(api, path)["status"] == "done"
 
     yield f"http://127.0.0.1:{port}", api, upload
     uv.should_exit = True
@@ -146,3 +144,30 @@ def test_counts_include_hidden_pending_and_p_skips_reviewed_candidates(server, p
         page.keyboard.press("p")
     assert "Lower it to review the rest" in page.text_content("#meta")
     assert "pending: 1" in page.text_content("#counts")
+
+
+def test_upload_returns_at_once_and_shows_tile_progress_until_candidates_arrive(
+        server, page, tmp_path, monkeypatch):
+    base, _api, _upload = server
+    release = threading.Event()
+
+    def slow_detector(path, progress=None):
+        progress(1, 4, 0)
+        assert release.wait(timeout=20), "test never released the job"
+        progress(4, 4, 2)
+        return [Detection(190, 140, 210, 160, conf=0.8, label="object")]
+
+    monkeypatch.setattr(detector, "detect_image", slow_detector)
+    page.goto(base)
+    page.set_input_files("#files", str(_gps_jpeg(tmp_path / "ortho.jpg")))
+    page.click("#uploadBtn")
+
+    page.wait_for_function("document.getElementById('jobs').textContent.includes('1/4 tiles')")
+    assert page.get_attribute("#jobs progress", "max") == "4"
+    assert page.is_enabled("#uploadBtn")  # the request has returned; the job runs on
+    assert "ortho.jpg" in page.text_content("#jobs")
+
+    release.set()
+    page.wait_for_function("document.getElementById('counts').textContent.includes('pending: 1')")
+    page.wait_for_function("document.getElementById('jobs').textContent === ''")
+    assert _selected_conf(page) == "0.80"  # the new candidate is put up for review

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -107,8 +108,35 @@ def _nms(dets: list[Detection], iou_thr: float = 0.5) -> list[Detection]:
     return kept
 
 
-def detect_image(image_path: str, conf: float = DEFAULT_CONF) -> list[Detection]:
-    """Detect each bounded image tile and return full-image pixel coordinates."""
+Progress = Callable[[int, int, int], None]  # (tiles done, tiles total, tiles skipped)
+
+
+def _detect_tile(tile, tx: int, ty: int, conf: float, processor, model, torch,
+                 device) -> list[Detection]:
+    """Run the model on one RGB tile; boxes come back in full-image pixel coordinates."""
+    inputs = processor(images=tile, return_tensors="pt").to(device)
+    with torch.inference_mode():
+        outputs = model(**inputs)
+    target_sizes = torch.tensor([[tile.shape[0], tile.shape[1]]], device=device)
+    result = processor.post_process_object_detection(
+        outputs, target_sizes=target_sizes, threshold=conf
+    )[0]
+    dets = []
+    for box, score, label_id in zip(result["boxes"], result["scores"], result["labels"],
+                                    strict=True):
+        x1, y1, x2, y2 = box.tolist()
+        dets.append(Detection(x1=x1 + tx, y1=y1 + ty, x2=x2 + tx, y2=y2 + ty, conf=float(score),
+                              label=model.config.id2label[int(label_id)]))
+    return dets
+
+
+def detect_image(image_path: str, conf: float = DEFAULT_CONF,
+                 progress: Progress | None = None) -> list[Detection]:
+    """Detect each bounded image tile and return full-image pixel coordinates.
+
+    Tiles with no image data (orthomosaic margins) are skipped without running the
+    model. ``progress`` is called after every tile, skipped ones included.
+    """
     processor, model, torch = get_model()
     device = next(model.parameters()).device  # CPU when serving; a GPU during evaluation
     with open_tile_reader(image_path) as image:
@@ -116,28 +144,15 @@ def detect_image(image_path: str, conf: float = DEFAULT_CONF) -> list[Detection]
         dets: list[Detection] = []
         xs = list(range(0, max(image.width - OVERLAP, 1), step)) or [0]
         ys = list(range(0, max(image.height - OVERLAP, 1), step)) or [0]
-        for ty in ys:
-            for tx in xs:
+        tiles = [(tx, ty) for ty in ys for tx in xs]
+        skipped = 0
+        for done, (tx, ty) in enumerate(tiles, 1):
+            if image.has_data(tx, ty, TILE, TILE):
                 tile = image.read_rgb(tx, ty, TILE, TILE)
-                if tile.size == 0:
-                    continue
-                inputs = processor(images=tile, return_tensors="pt").to(device)
-                with torch.inference_mode():
-                    outputs = model(**inputs)
-                target_sizes = torch.tensor([[tile.shape[0], tile.shape[1]]], device=device)
-                result = processor.post_process_object_detection(
-                    outputs, target_sizes=target_sizes, threshold=conf
-                )[0]
-                for box, score, label_id in zip(
-                    result["boxes"], result["scores"], result["labels"], strict=True
-                ):
-                    x1, y1, x2, y2 = box.tolist()
-                    label_index = int(label_id)
-                    dets.append(
-                        Detection(
-                            x1=x1 + tx, y1=y1 + ty, x2=x2 + tx, y2=y2 + ty,
-                            conf=float(score),
-                            label=model.config.id2label[label_index],
-                        )
-                    )
+                if tile.size:
+                    dets += _detect_tile(tile, tx, ty, conf, processor, model, torch, device)
+            else:
+                skipped += 1
+            if progress:
+                progress(done, len(tiles), skipped)
     return _nms(dets)

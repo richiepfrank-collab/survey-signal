@@ -19,7 +19,9 @@
   .row { display:flex; gap:.5rem; margin:.6rem 0; flex-wrap:wrap } .muted{color:#9ca3af;font-size:.8rem}
   #geowarn { color:var(--accent); font-size:.8rem; margin:.4rem 0 } #geowarn:empty { display:none }
   #analyst { background:#111827; color:var(--text); border:1px solid #4b5563; border-radius:6px; padding:.4rem .5rem; width:9rem }
-  #counts { font-size:.85rem } .badge{padding:.1rem .5rem;border-radius:99px;font-size:.75rem}
+  #counts { font-size:.85rem }
+  .job { font-size:.8rem; margin:0 0 .6rem } .job progress { width:100%; height:.6rem }
+  .job.failed { color:#fca5a5 } .badge{padding:.1rem .5rem;border-radius:99px;font-size:.75rem}
   .b-confirmed{background:#065f46}.b-rejected{background:#7f1d1d}.b-unsure{background:#78350f}.b-pending{background:#374151}
 </style>
 </head>
@@ -43,6 +45,7 @@
 <main>
   <div id="map"></div>
   <aside>
+    <div id="jobs"></div>
     <h3 style="margin-top:0">Review <span class="muted" id="pos"></span></h3>
     <img id="crop" alt="detection crop">
     <div id="meta" class="muted"></div>
@@ -111,18 +114,66 @@ async function upload() {
   const button = document.getElementById('uploadBtn');
   const fd = new FormData();
   for (const f of input.files) fd.append('files', f);
-  button.disabled = true; button.textContent = 'Analyzing imagery…';
+  button.disabled = true; button.textContent = 'Uploading…';
   try {
     const response = await fetch('/api/upload', {method:'POST', body:fd});
     if (!response.ok) throw new Error((await response.json()).detail || 'Upload failed');
-    await refresh();
-    const pending = dets.findIndex(d => d.status === 'pending');
-    if (pending >= 0) select(pending);
+    // Watch these jobs from the start: a small image can finish before the first poll.
+    (await response.json()).jobs.forEach(j => watchedJobs.add(j.id));
+    input.value = '';
+    pollJobs();
   } catch (error) {
     document.getElementById('meta').textContent = `Upload error: ${error.message}`;
   } finally {
     button.disabled = false; button.textContent = 'Upload & detect';
   }
+}
+
+// Detection runs on the server in the background; show each job's tile progress
+// and pull in its candidates as soon as it finishes. Review can continue meanwhile.
+const watchedJobs = new Set();
+let pollTimer = null;
+async function pollJobs() {
+  clearTimeout(pollTimer);
+  const jobs = (await (await fetch('/api/jobs')).json()).jobs;
+  let finished = false;
+  for (const j of jobs) {
+    if (j.status === 'queued' || j.status === 'running') watchedJobs.add(j.id);
+    else if (watchedJobs.has(j.id) && j.status === 'done') { watchedJobs.delete(j.id); finished = true; }
+  }
+  renderJobs(jobs.filter(j => watchedJobs.has(j.id)));
+  if (finished) {
+    await refresh(selectedId === null);
+    if (selectedId === null) {
+      const pending = dets.findIndex(d => d.status === 'pending');
+      if (pending >= 0) select(pending);
+    }
+  }
+  if (jobs.some(j => j.status === 'queued' || j.status === 'running')) {
+    pollTimer = setTimeout(() => pollJobs().catch(() => {}), 1000);
+  }
+}
+
+function renderJobs(jobs) {
+  const box = document.getElementById('jobs');
+  box.replaceChildren(...jobs.map(j => {
+    const div = document.createElement('div');
+    div.className = `job ${j.status}`;
+    const name = j.file.replace(/^[0-9a-f]{8}_/, '');  // drop the stored-file id prefix
+    const title = document.createElement('div');
+    if (j.status === 'failed') {
+      title.textContent = `✗ ${name}: detection failed — ${j.error}`;
+      div.append(title);
+      return div;
+    }
+    const bar = document.createElement('progress');
+    if (j.tiles_total) { bar.max = j.tiles_total; bar.value = j.tiles_done; }
+    title.textContent = j.status === 'queued' ? `${name}: queued`
+      : `${name}: ${j.tiles_done}/${j.tiles_total ?? '?'} tiles` +
+        (j.tiles_skipped ? ` (${j.tiles_skipped} empty, skipped)` : '');
+    div.append(title, bar);
+    return div;
+  }));
 }
 
 async function refresh(fit = true) {
@@ -245,6 +296,7 @@ document.addEventListener('keydown', e => {
 });
 loadConfig().catch(() => {});
 refresh();
+pollJobs().catch(() => {});
 </script>
 </body>
 </html>

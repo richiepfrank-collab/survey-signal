@@ -214,7 +214,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.delenv("MINEMARK_AGL_M", raising=False)
     monkeypatch.delenv("MINEMARK_BASEMAP_URL", raising=False)
     monkeypatch.setattr(detector, "get_model", lambda: None)
-    monkeypatch.setattr(detector, "detect_image", lambda path: [
+    monkeypatch.setattr(detector, "detect_image", lambda path, progress=None: [
         Detection(190, 140, 210, 160, conf=0.9, label="object"),
         Detection(10, 10, 30, 30, conf=0.4, label="object")])
     original = app_module.DATA_DIR
@@ -223,15 +223,35 @@ def client(tmp_path, monkeypatch):
     app_module.configure(original)
 
 
+def upload_and_wait(client, path, timeout: float = 10.0) -> dict:
+    """Upload one image, wait for its background job, and return the finished job."""
+    import time
+
+    with path.open("rb") as handle:
+        response = client.post("/api/upload", files={"files": (path.name, handle, "image/jpeg")})
+    assert response.status_code == 202, response.text
+    job_id = response.json()["jobs"][0]["id"]
+    deadline = time.monotonic() + timeout
+    while True:
+        job = next(j for j in client.get("/api/jobs").json()["jobs"] if j["id"] == job_id)
+        if job["status"] in ("done", "failed"):
+            return job
+        assert time.monotonic() < deadline, f"job still {job['status']}"
+        time.sleep(0.02)
+
+
+def _image(client, image_id: str) -> dict:
+    return next(i for i in client.get("/api/images").json()["images"] if i["id"] == image_id)
+
+
 def test_review_workflow_persists_and_exports(client, tmp_path):
     from backend import app as app_module
 
     jpeg = _gps_jpeg(tmp_path / "frame.jpg", xmp={
         "RelativeAltitude": "+40.00", "GimbalYawDegree": "90.00", "GimbalPitchDegree": "-90.00"})
-    with jpeg.open("rb") as handle:
-        uploaded = client.post("/api/upload", files={"files": ("frame.jpg", handle, "image/jpeg")})
-    assert uploaded.status_code == 200
-    image = uploaded.json()["images"][0]
+    job = upload_and_wait(client, jpeg)
+    assert job["status"] == "done" and job["error"] is None
+    image = _image(client, job["id"])
     assert image["geo"]["quality"] == "approximate" and len(image["sha256"]) == 64
 
     dets = client.get("/api/detections").json()["detections"]
@@ -259,8 +279,7 @@ def test_review_workflow_persists_and_exports(client, tmp_path):
 
 def test_unverified_positions_are_labelled_in_exports(client, tmp_path):
     jpeg = _gps_jpeg(tmp_path / "plain.jpg", gps_alt_m=1500)
-    with jpeg.open("rb") as handle:
-        client.post("/api/upload", files={"files": ("plain.jpg", handle, "image/jpeg")})
+    upload_and_wait(client, jpeg)
     det = client.get("/api/detections").json()["detections"][0]
     client.post(f"/api/detections/{det['id']}/status/confirmed")
     feature = client.get("/api/export/geojson").json()["features"][0]
@@ -335,8 +354,7 @@ def test_confirmed_detection_from_an_image_without_gps_is_listed_in_geojson(clie
 
     path = tmp_path / "nogps.jpg"
     Image.new("RGB", (400, 300), (90, 120, 60)).save(path, format="JPEG")
-    with path.open("rb") as handle:
-        client.post("/api/upload", files={"files": ("nogps.jpg", handle, "image/jpeg")})
+    upload_and_wait(client, path)
     det = client.get("/api/detections").json()["detections"][0]
     assert det["lat"] is None
     client.post(f"/api/detections/{det['id']}/status/confirmed")
@@ -391,9 +409,7 @@ def test_exports_name_the_model_checksum(client, tmp_path, monkeypatch):
     monkeypatch.setattr(detector, "model_identity",
                         lambda: {"path": "models/test", "weights_file": "x", "sha256": sha})
     jpeg = _gps_jpeg(tmp_path / "frame.jpg", xmp={"RelativeAltitude": "+40.00"})
-    with jpeg.open("rb") as handle:
-        image = client.post("/api/upload", files={"files": ("frame.jpg", handle, "image/jpeg")}
-                            ).json()["images"][0]
+    image = _image(client, upload_and_wait(client, jpeg)["id"])
     assert image["model_sha256"] == sha
     det = client.get("/api/detections").json()["detections"][0]
     client.post(f"/api/detections/{det['id']}/status/confirmed")
@@ -404,3 +420,111 @@ def test_exports_name_the_model_checksum(client, tmp_path, monkeypatch):
     assert f"model_sha256={sha}" in client.get("/api/export/kml").text
     assert sha in client.get("/api/export/report").text
     assert client.get("/api/config").json()["model_sha256"] == sha
+
+
+def test_jobs_run_oldest_first_and_restart_requeues_running_ones(tmp_path):
+    from backend.store import Store
+
+    db = tmp_path / "session.sqlite3"
+    store = Store(db)
+    store.add_job("j1", "j1_a.tif", "aa")
+    store.add_job("j2", "j2_b.tif", "bb")
+    assert store.claim_next_job()["id"] == "j1"
+    store.job_progress("j1", 5, 40, 2)
+    assert (store.job("j1")["status"], store.job("j1")["tiles_done"]) == ("running", 5)
+
+    restarted = Store(db)  # the server died mid-job: nothing of j1 was stored
+    assert restarted.requeue_interrupted_jobs() == 1
+    assert (restarted.job("j1")["status"], restarted.job("j1")["tiles_done"]) == ("queued", 0)
+    assert restarted.claim_next_job()["id"] == "j1"
+    restarted.finish_job("j1", "done")
+    assert restarted.claim_next_job()["id"] == "j2"
+    restarted.finish_job("j2", "failed", "RuntimeError: boom")
+    assert restarted.claim_next_job() is None
+    assert [(j["id"], j["status"], j["error"]) for j in restarted.jobs()] == [
+        ("j1", "done", None), ("j2", "failed", "RuntimeError: boom")]
+    with pytest.raises(ValueError):
+        restarted.finish_job("j1", "running")
+
+
+class _Inputs(dict):
+    def to(self, device):
+        return self
+
+
+class _NoBoxesProcessor:
+    """Stand-in RT-DETR processor: no preprocessing, and the model never finds anything."""
+
+    def __call__(self, images, return_tensors):
+        return _Inputs()
+
+    def post_process_object_detection(self, outputs, target_sizes, threshold):
+        import torch
+
+        return [{"boxes": torch.zeros((0, 4)), "scores": torch.zeros(0),
+                 "labels": torch.zeros(0)}]
+
+
+class _CountingModel:
+    """Stand-in RT-DETR model that counts the tiles it is given."""
+
+    config = type("Config", (), {"id2label": {0: "object"}})()
+
+    def __init__(self):
+        self.calls = 0
+
+    def parameters(self):
+        import torch
+
+        yield torch.zeros(1)
+
+    def __call__(self, **inputs):
+        self.calls += 1
+
+
+def test_tiles_without_image_data_are_not_sent_to_the_model(tmp_path, monkeypatch):
+    rasterio = pytest.importorskip("rasterio")
+    from rasterio.transform import from_origin
+
+    width, height = 3000, 1000  # 4 x 1 tiles at 1024 px with 128 px overlap
+    pixels = np.full((4, height, width), 120, dtype=np.uint8)
+    pixels[3] = 0
+    pixels[3, :, :800] = 255  # only the first tile (x 0-1023; the next starts at 896)
+    source = tmp_path / "ortho.tif"
+    with rasterio.open(source, "w", driver="GTiff", width=width, height=height, count=4,
+                       dtype="uint8", crs="EPSG:32648", photometric="RGB", alpha="YES",
+                       transform=from_origin(500000, 1500000, 0.05, 0.05)) as dst:
+        dst.write(pixels)
+
+    import torch
+
+    model = _CountingModel()
+    monkeypatch.setattr(detector, "get_model", lambda: (_NoBoxesProcessor(), model, torch))
+    reports = []
+    detector.detect_image(str(source), progress=lambda *p: reports.append(p))
+    assert model.calls == 1
+    assert reports == [(1, 4, 0), (2, 4, 1), (3, 4, 2), (4, 4, 3)]
+
+
+def test_failed_detection_is_reported_on_the_job_and_stores_nothing(client, tmp_path,
+                                                                     monkeypatch):
+    def broken(path, progress=None):
+        raise RuntimeError("GeoTIFF support requires the optional dependency")
+
+    monkeypatch.setattr(detector, "detect_image", broken)
+    job = upload_and_wait(client, _gps_jpeg(tmp_path / "frame.jpg"))
+    assert job["status"] == "failed"
+    assert job["error"] == "RuntimeError: GeoTIFF support requires the optional dependency"
+    assert client.get("/api/images").json()["images"] == []
+
+
+def test_unsupported_file_in_a_batch_rejects_the_whole_batch_before_saving(client, tmp_path):
+    from backend import app as app_module
+
+    jpeg = _gps_jpeg(tmp_path / "frame.jpg")
+    with jpeg.open("rb") as handle:
+        response = client.post("/api/upload", files=[
+            ("files", ("frame.jpg", handle, "image/jpeg")),
+            ("files", ("notes.txt", b"not imagery", "text/plain"))])
+    assert response.status_code == 415
+    assert list(app_module.IMG_DIR.iterdir()) == [] and client.get("/api/jobs").json()["jobs"] == []

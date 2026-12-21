@@ -1,8 +1,9 @@
 """Survey Signal FastAPI backend.
 
-Session state (imagery metadata, detections, and the review audit log) lives
-in a SQLite file inside the session directory, so review work survives a
-restart. Set ``MINEMARK_SESSION`` to keep separate surveys in separate
+Session state (imagery metadata, detections, ingest jobs, and the review audit
+log) lives in a SQLite file inside the session directory, so review work survives
+a restart. Detection runs in one background worker thread that takes queued
+jobs from that file. Set ``MINEMARK_SESSION`` to keep separate surveys in separate
 directories.
 """
 from __future__ import annotations
@@ -10,7 +11,10 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import threading
+import time
 import uuid
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 
@@ -22,7 +26,16 @@ from PIL import Image
 from . import detector, exports, georef, imageio
 from .store import STATUSES, Store
 
-app = FastAPI(title="Survey Signal", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Jobs that were running when the server stopped left nothing stored: run them again.
+    STORE.requeue_interrupted_jobs()
+    _start_worker()
+    yield
+
+
+app = FastAPI(title="Survey Signal", version="0.1.0", lifespan=lifespan)
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 FRONTEND = FRONTEND_DIR / "index.html"
@@ -64,54 +77,110 @@ def config():
     }
 
 
-@app.post("/api/upload")
-async def upload(files: list[UploadFile] = File(...)):  # noqa: B008 - FastAPI idiom
-    """Store supported imagery and add its AI proposals to the review queue."""
+SUPPORTED_SUFFIXES = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
+PROGRESS_INTERVAL_S = 0.5
+
+
+@app.post("/api/upload", status_code=202)
+def upload(files: list[UploadFile] = File(...)):  # noqa: B008 - FastAPI idiom
+    """Store supported imagery and queue it for detection; returns the queued jobs.
+
+    Detection runs in the background (``GET /api/jobs`` reports progress), so a
+    large orthomosaic never holds the request open.
+    """
     if not files:
         raise HTTPException(status_code=400, detail="Select at least one image.")
+    # ``UploadFile.filename`` is user-controlled; keep uploads inside IMG_DIR.
+    names = [Path(f.filename or "upload").name for f in files]
+    for name in names:
+        if Path(name).suffix.lower() not in SUPPORTED_SUFFIXES:
+            raise HTTPException(
+                status_code=415,
+                detail=f"Unsupported image type: {name}. Use JPEG, PNG, or GeoTIFF.",
+            )
     try:
         detector.get_model()
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    model = detector.model_identity()
-    results = []
-    for f in files:
-        # ``UploadFile.filename`` is user-controlled; keep uploads inside IMG_DIR.
-        filename = Path(f.filename or "upload").name
-        if Path(filename).suffix.lower() not in {".jpg", ".jpeg", ".png", ".tif", ".tiff"}:
-            raise HTTPException(
-                status_code=415,
-                detail=f"Unsupported image type: {filename}. Use JPEG, PNG, or GeoTIFF.",
-            )
+    jobs = []
+    for f, name in zip(files, names, strict=True):
         image_id = uuid.uuid4().hex[:8]
-        dest = IMG_DIR / f"{image_id}_{filename}"
+        dest = IMG_DIR / f"{image_id}_{name}"
         digest = hashlib.sha256()
         with dest.open("wb") as out:
             while chunk := f.file.read(1 << 20):
                 digest.update(chunk)
                 out.write(chunk)
+        jobs.append(STORE.add_job(image_id, dest.name, digest.hexdigest()))
+    _start_worker()
+    return {"jobs": jobs}
 
+
+@app.get("/api/jobs")
+def jobs():
+    """Every ingest job with its tile progress; failed jobs carry the reason."""
+    return {"jobs": STORE.jobs()}
+
+
+def _process(store: Store, job: dict) -> None:
+    """Georeference and detect one uploaded image, then store it with its proposals."""
+    path = store.path.parent / "images" / job["file"]  # the job's own session directory
+    model = detector.model_identity()
+    geo = georef.extract_geo(str(path))
+    last_write = 0.0
+
+    def progress(done: int, total: int, skipped: int) -> None:
+        nonlocal last_write
+        if done == total or time.monotonic() - last_write >= PROGRESS_INTERVAL_S:
+            store.job_progress(job["id"], done, total, skipped)
+            last_write = time.monotonic()
+
+    rows = []
+    for d in detector.detect_image(str(path), progress=progress):
+        d.id = uuid.uuid4().hex[:8]
+        if geo:
+            d.lon, d.lat = geo.pixel_to_lonlat(d.cx, d.cy)
+        rows.append({**asdict(d), "image": job["file"], "image_id": job["id"],
+                     "position_quality": geo.quality if geo else None})
+    store.add_image({
+        "id": job["id"], "file": job["file"], "sha256": job["sha256"],
+        "model": model["path"], "model_sha256": model["sha256"],
+        "lat": geo.lat if geo else None, "lon": geo.lon if geo else None,
+        "gsd_m": geo.gsd_m if geo else None,
+        "geo": geo.describe() if geo else None,
+        "bounds": georef.footprint_bounds(geo) if geo else None,
+    }, rows)
+
+
+_worker_lock = threading.Lock()
+_worker_wake = threading.Event()
+_worker: threading.Thread | None = None
+
+
+def _run_jobs() -> None:
+    """Run queued jobs one at a time, oldest first, for the life of the process."""
+    while True:
+        store = STORE  # the session in force when the job is claimed
+        job = store.claim_next_job()
+        if job is None:
+            _worker_wake.wait(timeout=5)
+            _worker_wake.clear()
+            continue
         try:
-            geo = georef.extract_geo(str(dest))
-        except RuntimeError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        rows = []
-        for d in detector.detect_image(str(dest)):
-            d.id = uuid.uuid4().hex[:8]
-            if geo:
-                d.lon, d.lat = geo.pixel_to_lonlat(d.cx, d.cy)
-            rows.append({**asdict(d), "image": dest.name, "image_id": image_id,
-                         "position_quality": geo.quality if geo else None})
+            _process(store, job)
+        except Exception as exc:  # noqa: BLE001 - any failure must reach the analyst
+            store.finish_job(job["id"], "failed", f"{type(exc).__name__}: {exc}")
+        else:
+            store.finish_job(job["id"], "done")
 
-        results.append(STORE.add_image({
-            "id": image_id, "file": dest.name, "sha256": digest.hexdigest(),
-            "model": model["path"], "model_sha256": model["sha256"],
-            "lat": geo.lat if geo else None, "lon": geo.lon if geo else None,
-            "gsd_m": geo.gsd_m if geo else None,
-            "geo": geo.describe() if geo else None,
-            "bounds": georef.footprint_bounds(geo) if geo else None,
-        }, rows))
-    return {"images": results, "total_detections": len(STORE.detections())}
+
+def _start_worker() -> None:
+    global _worker
+    with _worker_lock:
+        if _worker is None or not _worker.is_alive():
+            _worker = threading.Thread(target=_run_jobs, name="minemark-ingest", daemon=True)
+            _worker.start()
+    _worker_wake.set()
 
 
 @app.get("/api/images")
