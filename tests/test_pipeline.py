@@ -344,3 +344,63 @@ def test_confirmed_detection_from_an_image_without_gps_is_listed_in_geojson(clie
     assert exported["features"] == []
     assert [m["id"] for m in exported["properties"]["unlocated_candidates"]] == [det["id"]]
     assert det["id"] in client.get("/api/export/kml").text
+
+
+def test_model_identity_hashes_the_weights_file(tmp_path, monkeypatch):
+    import hashlib
+
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    (model_dir / "model.safetensors").write_bytes(b"weights-v1")
+    monkeypatch.setattr(detector, "MODEL_PATH", str(model_dir))
+    monkeypatch.setattr(detector, "_identity", None)
+    identity = detector.model_identity()
+    assert identity == {"path": str(model_dir), "weights_file": "model.safetensors",
+                        "sha256": hashlib.sha256(b"weights-v1").hexdigest()}
+
+    monkeypatch.setattr(detector, "MODEL_PATH", str(tmp_path / "empty"))
+    assert detector.model_identity()["sha256"] is None  # re-resolved for a new path
+
+
+def test_version_1_session_gains_model_checksum_column(tmp_path):
+    import sqlite3
+
+    from backend.store import Store
+
+    db = tmp_path / "session.sqlite3"
+    conn = sqlite3.connect(db)
+    conn.executescript("""
+        CREATE TABLE images (id TEXT PRIMARY KEY, file TEXT NOT NULL, sha256 TEXT NOT NULL,
+            model TEXT, uploaded_utc TEXT NOT NULL, n_detections INTEGER NOT NULL,
+            lat REAL, lon REAL, gsd_m REAL, geo TEXT, bounds TEXT);
+        INSERT INTO images VALUES ('old', 'old.jpg', 'ab', 'm', '2026-07-18', 0,
+            NULL, NULL, NULL, NULL, NULL);
+        PRAGMA user_version = 1;""")
+    conn.close()
+
+    store = Store(db)
+    assert store.image("old")["model_sha256"] is None
+    store.add_image({"id": "new", "file": "new.jpg", "sha256": "cd", "model": "m",
+                     "model_sha256": "ef" * 32}, [])
+    assert store.image("new")["model_sha256"] == "ef" * 32
+    assert Store(db).image("new")["model_sha256"] == "ef" * 32  # reopening is a no-op
+
+
+def test_exports_name_the_model_checksum(client, tmp_path, monkeypatch):
+    sha = "ab" * 32
+    monkeypatch.setattr(detector, "model_identity",
+                        lambda: {"path": "models/test", "weights_file": "x", "sha256": sha})
+    jpeg = _gps_jpeg(tmp_path / "frame.jpg", xmp={"RelativeAltitude": "+40.00"})
+    with jpeg.open("rb") as handle:
+        image = client.post("/api/upload", files={"files": ("frame.jpg", handle, "image/jpeg")}
+                            ).json()["images"][0]
+    assert image["model_sha256"] == sha
+    det = client.get("/api/detections").json()["detections"][0]
+    client.post(f"/api/detections/{det['id']}/status/confirmed")
+
+    gj = client.get("/api/export/geojson").json()
+    assert gj["features"][0]["properties"]["model_sha256"] == sha
+    assert gj["properties"]["models"] == [{"path": "models/test", "sha256": sha}]
+    assert f"model_sha256={sha}" in client.get("/api/export/kml").text
+    assert sha in client.get("/api/export/report").text
+    assert client.get("/api/config").json()["model_sha256"] == sha

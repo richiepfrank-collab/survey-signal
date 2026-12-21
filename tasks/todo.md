@@ -274,9 +274,9 @@ public; no release tag exists.
 - [x] **2. Make missing positions loud in exports:** add the count and ids of
   confirmed/unsure candidates without coordinates to the GeoJSON `properties` and
   the KML description; warn in the UI before export. Unit-test both.
-- [ ] **3. Show hidden work:** display "N pending below threshold" and add a
+- [x] **3. Show hidden work:** display "N pending below threshold" and add a
   "next pending" key so the queue can be worked to zero.
-- [ ] **4. Record model identity:** store the model's `model.safetensors` SHA-256
+- [x] **4. Record model identity:** store the model's `model.safetensors` SHA-256
   (and `training_run.json` if present) per image and print it in every export.
 - [ ] **5. Run the SULAND_v2 fine-tune (owner, GPU).** First a smoke run
   (`--limit 200 --epochs 1`) to confirm the archive layout and `--amp`, then the
@@ -308,3 +308,22 @@ Order rationale: 1–2 are safety defects in the human-review path and are small
   hidden candidate stayed in the panel) and passes now. `pytest -q` 30 passed,
   `ruff` clean. CI now installs Playwright + Chromium so the browser tests run
   there instead of being skipped. The header warning was checked by hand.
+
+### 2026-12-21 — review of items 3 and 4 (approved by owner)
+
+- `frontend/index.html`: status counts now cover every candidate; an amber note says
+  how many pending candidates the slider hides. `p` / "Next pending" jumps to the
+  next visible pending candidate (wrapping) and says when only hidden ones remain.
+- `backend/detector.py`: `model_identity()` hashes `model.safetensors` (or
+  `pytorch_model.bin`) once per process; the hash matches `training_run.json` and
+  `models/README.md`. `training_run.json` itself is not stored, since the weights
+  hash already links to it.
+- `backend/store.py`: schema v2 adds `images.model_sha256`; v1 sessions are migrated
+  in place and their older images keep NULL ("not recorded" in the report).
+- Exports: each GeoJSON feature and KML placemark carries `model_sha256`; the GeoJSON
+  collection lists `models`, the KML description names them, the report's Model row
+  shows path and hash. `/api/config` returns the hash.
+- Verification: `pytest -q` 34 passed (new: browser test for counts/`p`, hash,
+  v1→v2 migration, export/API checksum), `ruff` clean, header layout checked in a
+  screenshot. Not verified: hashing the real RT-DETR weights (not staged in this
+  environment; Hugging Face is unreachable here).

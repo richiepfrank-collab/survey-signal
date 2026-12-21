@@ -71,12 +71,12 @@ def page():
         browser.close()
 
 
-def _set_threshold(page, value: float, expect_pending: int) -> None:
+def _set_threshold(page, value: float, refreshed_when: str) -> None:
+    """Move the slider, then wait until the page text in ``refreshed_when`` appears."""
     page.eval_on_selector("#threshold", """(el, v) => {
         el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); }""", str(value))
-    page.wait_for_function(
-        "n => document.getElementById('counts').textContent.includes('pending: ' + n)",
-        arg=expect_pending)
+    page.wait_for_function("t => document.querySelector('header').textContent.includes(t)",
+                           arg=refreshed_when)
 
 
 def _selected_conf(page) -> str:
@@ -94,7 +94,7 @@ def test_decision_follows_the_candidate_on_screen_after_the_list_changes(server,
 
     # Another analyst adds imagery with a stronger candidate; any refresh re-sorts the list.
     upload("second.jpg", [0.95, 0.3])
-    _set_threshold(page, 0.1, expect_pending=4)
+    _set_threshold(page, 0.1, refreshed_when="pending: 4")
     assert _selected_conf(page) == "0.90"
     with page.expect_response(lambda r: "/status/" in r.url):
         page.keyboard.press("y")
@@ -113,9 +113,36 @@ def test_hiding_the_selected_candidate_clears_the_review_panel(server, page):
     page.keyboard.press("ArrowRight")
     assert _selected_conf(page) == "0.40"
 
-    _set_threshold(page, 0.5, expect_pending=1)
+    _set_threshold(page, 0.5, refreshed_when="1 pending below threshold")
     assert page.get_attribute("#crop", "src") is None
     assert "below the confidence threshold" in page.text_content("#meta")
     page.keyboard.press("y")  # nothing is selected, so nothing may be recorded
     page.wait_for_timeout(300)
     assert api.get("/api/audit").json()["review_log"] == []
+
+
+def test_counts_include_hidden_pending_and_p_skips_reviewed_candidates(server, page):
+    base, _api, upload = server
+    upload("first.jpg", [0.9, 0.8, 0.7, 0.2])
+    page.goto(base)
+    page.wait_for_function("document.getElementById('counts').textContent.includes('pending: 4')")
+    _set_threshold(page, 0.5, refreshed_when="1 pending below threshold")
+    assert "pending: 4" in page.text_content("#counts")  # totals ignore the threshold
+
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    assert _selected_conf(page) == "0.80"
+    with page.expect_response(lambda r: "/status/" in r.url):
+        page.keyboard.press("n")
+    assert _selected_conf(page) == "0.70"  # a decision advances to the next candidate
+    page.keyboard.press("p")  # wraps round to 0.90
+    assert _selected_conf(page) == "0.90"
+    page.keyboard.press("p")  # skips the rejected 0.80
+    assert _selected_conf(page) == "0.70"
+
+    for _ in range(2):
+        with page.expect_response(lambda r: "/status/" in r.url):
+            page.keyboard.press("y")
+        page.keyboard.press("p")
+    assert "Lower it to review the rest" in page.text_content("#meta")
+    assert "pending: 1" in page.text_content("#counts")

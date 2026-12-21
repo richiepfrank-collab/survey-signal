@@ -1,6 +1,7 @@
 """Tiled, local-only RT-DETR inference for Survey Signal."""
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,6 +14,33 @@ DEFAULT_CONF = float(os.environ.get("MINEMARK_CONF", "0.15"))
 MODEL_PATH = os.environ.get("MINEMARK_MODEL")
 
 _model = None
+_identity: dict | None = None
+
+# Hugging Face weight files, in the order Transformers prefers them.
+WEIGHT_FILES = ("model.safetensors", "pytorch_model.bin")
+
+
+def model_identity() -> dict:
+    """Path and weights SHA-256 of the configured model, so every survey names its model.
+
+    The hash matches the ``model_sha256`` recorded by ``scripts/train.py`` and in
+    ``models/README.md``. It is computed once per process; ``None`` means no
+    weights file was found.
+    """
+    global _identity
+    if _identity is None or _identity["path"] != MODEL_PATH:
+        weights = next((Path(MODEL_PATH) / name for name in WEIGHT_FILES
+                        if MODEL_PATH and (Path(MODEL_PATH) / name).is_file()), None)
+        digest = None
+        if weights is not None:
+            h = hashlib.sha256()
+            with weights.open("rb") as handle:
+                while chunk := handle.read(1 << 20):
+                    h.update(chunk)
+            digest = h.hexdigest()
+        _identity = {"path": MODEL_PATH, "weights_file": weights.name if weights else None,
+                     "sha256": digest}
+    return _identity
 
 
 def get_model():

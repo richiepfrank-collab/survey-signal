@@ -58,6 +58,7 @@ def config():
     """Runtime options for the review UI. The basemap is off unless an operator opts in."""
     return {
         "model": detector.MODEL_PATH,
+        "model_sha256": detector.model_identity()["sha256"],
         "basemap_url": os.environ.get("MINEMARK_BASEMAP_URL") or None,
         "basemap_attribution": os.environ.get("MINEMARK_BASEMAP_ATTRIBUTION", ""),
     }
@@ -72,6 +73,7 @@ async def upload(files: list[UploadFile] = File(...)):  # noqa: B008 - FastAPI i
         detector.get_model()
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    model = detector.model_identity()
     results = []
     for f in files:
         # ``UploadFile.filename`` is user-controlled; keep uploads inside IMG_DIR.
@@ -103,7 +105,7 @@ async def upload(files: list[UploadFile] = File(...)):  # noqa: B008 - FastAPI i
 
         results.append(STORE.add_image({
             "id": image_id, "file": dest.name, "sha256": digest.hexdigest(),
-            "model": detector.MODEL_PATH,
+            "model": model["path"], "model_sha256": model["sha256"],
             "lat": geo.lat if geo else None, "lon": geo.lon if geo else None,
             "gsd_m": geo.gsd_m if geo else None,
             "geo": geo.describe() if geo else None,
@@ -155,7 +157,7 @@ def crop(det_id: str, pad: int = 64):
 @app.get("/api/export/geojson")
 def export_geojson(include_unsure: bool = False):
     statuses = ("confirmed", "unsure") if include_unsure else ("confirmed",)
-    gj = exports.to_geojson(STORE.detections(), statuses)
+    gj = exports.to_geojson(STORE.detections(), statuses, STORE.images())
     return Response(exports.dumps(gj), media_type="application/geo+json",
                     headers={"Content-Disposition": "attachment; filename=minemark_hazards.geojson"})
 
@@ -163,15 +165,16 @@ def export_geojson(include_unsure: bool = False):
 @app.get("/api/export/kml")
 def export_kml(include_unsure: bool = False):
     statuses = ("confirmed", "unsure") if include_unsure else ("confirmed",)
-    kml = exports.to_kml(STORE.detections(), statuses)
+    kml = exports.to_kml(STORE.detections(), statuses, STORE.images())
     return Response(kml, media_type="application/vnd.google-earth.kml+xml",
                     headers={"Content-Disposition": "attachment; filename=minemark_hazards.kml"})
 
 
 @app.get("/api/export/report")
 def export_report(analyst: str = "unspecified"):
-    html = exports.to_report_html(STORE.detections(), detector.MODEL_PATH, len(STORE.images()),
-                                  analyst, images=STORE.images())
+    images = STORE.images()
+    html = exports.to_report_html(STORE.detections(), detector.MODEL_PATH, len(images),
+                                  analyst, images=images)
     return HTMLResponse(html)
 
 

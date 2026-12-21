@@ -12,7 +12,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 STATUSES = ("pending", "confirmed", "rejected", "unsure")
 
 _SCHEMA = """
@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS images (
     file TEXT NOT NULL,
     sha256 TEXT NOT NULL,
     model TEXT,
+    model_sha256 TEXT,  -- SHA-256 of the model weights that produced the detections
     uploaded_utc TEXT NOT NULL,
     n_detections INTEGER NOT NULL,
     lat REAL, lon REAL, gsd_m REAL,
@@ -70,6 +71,8 @@ class Store:
                 raise RuntimeError(
                     f"{self.path} was written by a newer Survey Signal (schema {found})."
                 )
+            if found == 1:  # v1 sessions predate model checksums; their images keep NULL
+                conn.execute("ALTER TABLE images ADD COLUMN model_sha256 TEXT")
             conn.executescript(_SCHEMA)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
@@ -84,9 +87,11 @@ class Store:
         """Record one processed image and its proposals in a single transaction."""
         with closing(self._connect()) as conn, conn:
             conn.execute(
-                "INSERT INTO images (id, file, sha256, model, uploaded_utc, n_detections, lat, "
-                "lon, gsd_m, geo, bounds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (image["id"], image["file"], image["sha256"], image.get("model"), _now(),
+                "INSERT INTO images (id, file, sha256, model, model_sha256, uploaded_utc, "
+                "n_detections, lat, lon, gsd_m, geo, bounds) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (image["id"], image["file"], image["sha256"], image.get("model"),
+                 image.get("model_sha256"), _now(),
                  len(detections), image.get("lat"), image.get("lon"), image.get("gsd_m"),
                  json.dumps(image.get("geo")), json.dumps(image.get("bounds"))),
             )

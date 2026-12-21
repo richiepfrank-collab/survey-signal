@@ -30,6 +30,7 @@
   <button id="uploadBtn" onclick="upload()">Upload &amp; detect</button>
   <label class="muted">Analyst <input id="analyst" type="text" maxlength="80" placeholder="name or ID"></label>
   <span id="counts"></span>
+  <span id="hidden" style="color:var(--accent);font-size:.8rem"></span>
   <span id="unlocated" class="warn"></span>
   <label class="muted">Show confidence ≥ <output id="thresholdValue">0.15</output>
     <input id="threshold" type="range" min="0.05" max="0.95" step="0.05" value="0.15"></label>
@@ -54,8 +55,10 @@
     <div class="row">
       <button onclick="step(-1)">← Prev</button>
       <button onclick="step(1)">Next →</button>
+      <button onclick="nextPending()">Next pending (p)</button>
     </div>
-    <p class="muted">Keyboard: <b>y</b> confirm · <b>n</b> reject · <b>u</b> unsure · <b>←/→</b> navigate.
+    <p class="muted">Keyboard: <b>y</b> confirm · <b>n</b> reject · <b>u</b> unsure · <b>←/→</b> navigate · <b>p</b> next pending.
+    Counts cover every candidate, including those below the confidence threshold.
     Markers: amber = pending, green = confirmed, red = rejected, orange = unsure.</p>
     <p class="muted">The map backdrop is your own uploaded imagery, served from this machine.
     Decisions are saved as you make them and recorded against the analyst name above.</p>
@@ -149,8 +152,13 @@ async function refresh(fit = true) {
 }
 
 function counts() {
+  // Totals cover every candidate, so the threshold can never hide unreviewed work.
   const c = {confirmed:0, rejected:0, unsure:0, pending:0};
-  dets.forEach(d => c[d.status]++);
+  allDets.forEach(d => c[d.status]++);
+  const hidden = allDets.filter(d => d.status === 'pending').length -
+                 dets.filter(d => d.status === 'pending').length;
+  document.getElementById('hidden').textContent =
+    hidden ? `${hidden} pending below threshold — lower it to review them` : '';
   document.getElementById('counts').innerHTML =
     Object.entries(c).map(([k,v]) => `<span class="badge b-${k}">${k}: ${v}</span>`).join(' ');
   // Reviewed hazards without a map position cannot be GeoJSON/KML features; say so.
@@ -205,6 +213,18 @@ async function mark(status) {
   if (selectedId === id) step(1);
 }
 
+// Next pending candidate after the current one, wrapping round the visible list.
+function nextPending() {
+  const start = indexOf(selectedId);
+  for (let k = 1; k <= dets.length; k++) {
+    const i = (start + k + dets.length) % dets.length;
+    if (dets[i].status === 'pending') return select(i);
+  }
+  clearSelection(document.getElementById('hidden').textContent
+    ? 'No pending candidates above the threshold. Lower it to review the rest.'
+    : 'Every candidate has been reviewed.');
+}
+
 function step(n) {
   const i = indexOf(selectedId);
   select(i < 0 ? 0 : Math.min(Math.max(i + n, 0), dets.length - 1));
@@ -219,6 +239,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'y') mark('confirmed');
   else if (e.key === 'n') mark('rejected');
   else if (e.key === 'u') mark('unsure');
+  else if (e.key === 'p') nextPending();
   else if (e.key === 'ArrowRight') step(1);
   else if (e.key === 'ArrowLeft') step(-1);
 });
