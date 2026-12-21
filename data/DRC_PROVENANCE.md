@@ -28,3 +28,11 @@ provides the corresponding ground truth.
 
 Do not infer training labels from the imagery alone or report detection metrics
 using this asset until that decision gate is resolved.
+
+Re-checked 2026-12-21: neither the v2 record (19100554, 27 files) nor the 2023
+orthomosaic record ([10.5281/zenodo.8323244](https://doi.org/10.5281/zenodo.8323244))
+releases target positions or labels. Baur et al. 2026 (Remote Sensing 18(13),
+2182, [10.3390/rs18132182](https://doi.org/10.3390/rs18132182)) analyses the
+same release and points to the same record. The item count differs between
+sources (143 in the paper, 150 in record 8323244). The gate above still holds;
+the positions have been requested from the DRC.

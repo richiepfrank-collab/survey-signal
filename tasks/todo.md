@@ -443,3 +443,25 @@ a clearly visible 164 px starfish and two ~60 px distant butterflies).
   fine-tuning, say little about detection in survey-altitude drone imagery.
   `evaluate.py` now reports operating-point results per sequence instead, so the
   oblique and downward-looking sequences can be read separately.
+
+### 2026-12-21 — simulated altitude, DRC ground truth, request draft (owner: "do all")
+
+- **`evaluate.py --scale`.** Shrinks each held-out frame by the given factor
+  (LANCZOS) and packs the results per sequence into TILE-sized mosaics, so objects
+  reach the app's tiled detector at survey-altitude pixel sizes. A stand-in only:
+  resampling a handheld photo is not real aerial optics (no change in viewing
+  angle, blur or atmosphere). Unit test covers packing and box shifting; ruff and
+  `tests/test_training.py` pass. Baseline runs at 0.075 (~15 px median object)
+  and 0.146 (~30 px) are in progress; results go in `models/README.md`.
+- **Finding, not fixed yet:** the RT-DETR processor resizes every 1024 px tile
+  to 640 × 640, so a 15 px object reaches the model at ~9 px, and partial edge
+  tiles are stretched. Fix candidates: 640 px tiles, or keep the aspect ratio and
+  pad. Needs a measured comparison before changing the detector.
+- **Baur et al. 2026 benchmark = DRC Zenodo record 19100554** (same data; the
+  paper's Data Availability names that record and the de-mine.com web map).
+  Neither 19100554 (27 files: orthomosaics, LiDAR, SAR, EMI, one metal-detector
+  spreadsheet) nor the 2023 orthomosaic record 8323244 releases target positions
+  or object labels. Item count differs: 143 in the paper, 150 in record 8323244.
+  So no loader is written (AGENTS.md: inspect released annotations first), and
+  `data/DRC_PROVENANCE.md` keeps its "not approved" gate. A request for the
+  positions was drafted for the owner to send (kept outside the repo).
