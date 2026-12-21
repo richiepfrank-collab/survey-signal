@@ -1,6 +1,6 @@
 # AGENTS.md — engineering brief for coding agents
 
-Survey Signal is an open-source aerial threat-signal triage tool for humanitarian mine action: drone RGB imagery → tiled local RT-DETR proposals → human confirm/reject review → georeferenced hazard exports (GeoJSON/KML/HTML report). Built for OpenAI Build Week; submission deadline July 21, 2026. Full project context: `../SESSION_HISTORY.md` (if present) and `BUILD_PLAN.md`.
+Survey Signal is an open-source aerial threat-signal triage tool for humanitarian mine action: drone RGB imagery → tiled local RT-DETR proposals → human confirm/reject review → georeferenced hazard exports (GeoJSON/KML/HTML report). Built for OpenAI Build Week (July 2026) and developed further since. Current plan and status: `tasks/todo.md`; project lessons: `tasks/lessons.md`. `BUILD_PLAN.md` is the original Build Week plan, kept for history; `../SESSION_HISTORY.md` has older context if present.
 
 ## Project governance
 
@@ -47,4 +47,6 @@ Done, kept here so they are not redone: GeoTIFF ingest, canonical Apache-2.0 `LI
 
 ## Conventions
 
-Python 3.10+, ruff (line length 100), type hints on new code, tests for any geometry/export math. Log each Codex work session in `docs/codex-log.md` (judges look at it).
+Python 3.10+, ruff (line length 100), type hints on new code, tests for any geometry/export math. UI behaviour that affects review decisions gets a browser test in `tests/test_review_ui.py`; those tests skip without Playwright (`pip install playwright`) and CI runs them; set `CHROMIUM_PATH` to use an already-installed Chromium.
+
+Record each work session's plan, verification, and review in `tasks/todo.md` (see `GovernanceFile.md`). Log Codex sessions in `docs/codex-log.md` as well: it is the dated record of what Codex built, including the Build Week evidence, so keep entries factual and never rewrite past ones.
