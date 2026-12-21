@@ -171,3 +171,18 @@ def test_upload_returns_at_once_and_shows_tile_progress_until_candidates_arrive(
     page.wait_for_function("document.getElementById('counts').textContent.includes('pending: 1')")
     page.wait_for_function("document.getElementById('jobs').textContent === ''")
     assert _selected_conf(page) == "0.80"  # the new candidate is put up for review
+
+
+@pytest.mark.parametrize("width", [1400, 900])
+def test_map_fits_the_window_and_no_broken_image_shows_before_selection(server, page, width):
+    base, _api, upload = server
+    upload("first.jpg", [0.9])
+    page.set_viewport_size({"width": width, "height": 700})
+    page.goto(base)
+    page.wait_for_function("document.getElementById('counts').textContent.includes('pending: 1')")
+    box = page.locator("#map").bounding_box()
+    assert box["y"] + box["height"] <= 700 + 1  # the header may wrap; the map must not overflow
+    assert page.evaluate("document.scrollingElement.scrollHeight") <= 700 + 1
+    assert not page.is_visible("#crop")  # nothing selected: no broken-image placeholder
+    page.keyboard.press("ArrowRight")
+    assert page.is_visible("#crop")

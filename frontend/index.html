@@ -8,14 +8,18 @@
 <script src="/vendor/leaflet/leaflet.js"></script>
 <style>
   :root { --bg:#111827; --panel:#1f2937; --text:#f9fafb; --accent:#f59e0b; }
-  * { box-sizing:border-box } body { margin:0; font-family:system-ui; background:var(--bg); color:var(--text); }
+  * { box-sizing:border-box }
+  /* Column layout: the header wraps to as many rows as it needs and the map takes the rest. */
+  body { margin:0; font-family:system-ui; background:var(--bg); color:var(--text);
+         height:100vh; display:flex; flex-direction:column }
   header { padding:.6rem 1rem; background:var(--panel); display:flex; gap:1rem; align-items:center; flex-wrap:wrap }
   header h1 { font-size:1.05rem; margin:0 } header .warn { color:var(--accent); font-size:.78rem; max-width:34rem }
-  main { display:grid; grid-template-columns: 1fr 380px; height: calc(100vh - 62px); }
+  main { display:grid; grid-template-columns: 1fr 380px; flex:1; min-height:0 }
   #map { height:100%; background:#0b1220 } aside { background:var(--panel); padding:1rem; overflow-y:auto }
   button, .btn { background:#374151; color:var(--text); border:1px solid #4b5563; border-radius:6px; padding:.45rem .8rem; cursor:pointer; font-size:.85rem }
   button:hover { background:#4b5563 } .confirm{background:#065f46}.reject{background:#7f1d1d}.unsure{background:#78350f}
   #crop { width:100%; border-radius:8px; background:#000; min-height:160px }
+  #crop:not([src]) { visibility:hidden }  /* no broken-image icon before a selection */
   .row { display:flex; gap:.5rem; margin:.6rem 0; flex-wrap:wrap } .muted{color:#9ca3af;font-size:.8rem}
   #geowarn { color:var(--accent); font-size:.8rem; margin:.4rem 0 } #geowarn:empty { display:none }
   #analyst { background:#111827; color:var(--text); border:1px solid #4b5563; border-radius:6px; padding:.4rem .5rem; width:9rem }
