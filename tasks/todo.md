@@ -404,3 +404,15 @@ tiles with no image data must not be sent to the model.
   screenshot.
 - Not verified: speed on the 312 MP DRC orthomosaic (not downloadable here).
   Skipping helps only where the raster has a mask or alpha band.
+
+### 2026-12-21 — generic baseline on the held-out site (owner approved)
+
+`ood.zip` (2.75 GB) is a 2023 v1-era layout (`USA.yolo/val/...`) with the original
+labels; its 4,436 images were paired one-to-one with the corrected v2 labels from
+the annotation archive. `scripts/evaluate.py` gained `--class-agnostic` (COCO ids
+are meaningless here; the app shows every proposal) and `--sample` (evenly spaced
+across sequences); both unit-tested. Full-split CPU run, recorded in
+`models/README.md`: AP50 50.6, AP50-95 30.9; at confidence 0.15 recall 88.7%
+(434 missed), precision 7.0%, 849/850 mine-free frames with a false alarm. Worst
+misses are in US2, oblique near-ground footage (inspected: frame US2/00095 misses
+a clearly visible 164 px starfish and two ~60 px distant butterflies).
