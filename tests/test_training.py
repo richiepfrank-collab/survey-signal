@@ -119,6 +119,22 @@ def test_loose_boxes_lower_strict_ap_only():
     assert report["per_class"]["a"]["ap50_95"] == pytest.approx(0.7)  # passes 0.50 .. 0.80
 
 
+def test_operating_point_is_also_reported_per_sequence():
+    records = [Record(Path("s1/a.jpg"), 100, 100, [(0, 10.0, 10.0, 30.0, 30.0)]),
+               Record(Path("s1/b.jpg"), 100, 100, []),
+               Record(Path("s2/c.jpg"), 100, 100, [(0, 50.0, 50.0, 70.0, 70.0)])]
+    predictions = [[(0, 0.9, 10, 10, 30, 30), (0, 0.5, 60, 60, 80, 80)],
+                   [(0, 0.4, 1, 1, 5, 5)],
+                   [(0, 0.05, 50, 50, 70, 70)]]  # below the operating threshold: a miss
+    report = evaluate.summarize(records, predictions, {0: "a"}, conf=0.15)
+    s1, s2 = report["per_sequence"]["s1"], report["per_sequence"]["s2"]
+    assert (s1["objects"], s1["missed"], s1["recall"]) == (1, 0, 1.0)
+    assert s1["precision"] == pytest.approx(1 / 3) and s1["proposals_per_image"] == 1.5
+    assert (s1["negative_images"], s1["negative_images_with_false_alarm"]) == (1, 1)
+    assert (s2["missed"], s2["recall"], s2["precision"]) == (1, 0.0, None)
+    assert "s2" in evaluate.format_report(report)
+
+
 def test_class_agnostic_scoring_ignores_labels():
     # COCO-style ids that mean nothing for this dataset, in the right places.
     predictions = [[(57, 0.9, 10, 10, 30, 30), (3, 0.8, 60, 60, 80, 80)],

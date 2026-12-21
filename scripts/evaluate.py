@@ -12,6 +12,8 @@ Reported numbers:
   (``--conf``, default the app's own default), which is what a reviewer sees.
 * False-alarm rate on images that contain no objects.
 * The images with the most missed objects, so failures can be inspected.
+* The same operating-point numbers per sequence (each image's parent folder),
+  because one flight's conditions can dominate a whole split.
 
 ``--class-agnostic`` scores every proposal against every object, whatever the
 labels. That is how the review app uses a detector (any proposal is shown to the
@@ -149,6 +151,28 @@ def summarize(records: list[Record], predictions: list[list[Prediction]],
             failures.append({"image": str(record.image), "objects": len(record.boxes),
                              "missed": missed})
     failures.sort(key=lambda f: (-f["missed"], f["image"]))
+    per_sequence = {}
+    for seq in sorted({r.image.parent.name for r in records}):
+        idx = [i for i, r in enumerate(records) if r.image.parent.name == seq]
+        objects = hits = proposals = alarms = negatives_seq = 0
+        for i in idx:
+            record, shown = records[i], [p for p in predictions[i] if p[1] >= conf]
+            proposals += len(shown)
+            objects += len(record.boxes)
+            if not record.boxes:
+                negatives_seq += 1
+                alarms += bool(shown)
+            for cls in {b[0] for b in record.boxes}:
+                gt = [b[1:] for b in record.boxes if b[0] == cls]
+                hits += sum(hit for _, hit in match_image(
+                    gt, [(p[1], p[2:]) for p in shown if p[0] == cls], match_iou))
+        per_sequence[seq] = {
+            "images": len(idx), "objects": objects, "missed": objects - hits,
+            "recall": hits / objects if objects else None,
+            "precision": hits / proposals if proposals else None,
+            "proposals_per_image": proposals / len(idx),
+            "negative_images": negatives_seq, "negative_images_with_false_alarm": alarms,
+        }
     total_objects = sum(c["objects"] for c in per_class.values())
     total_missed = sum(c["missed"] for c in per_class.values())
     return {
@@ -159,6 +183,7 @@ def summarize(records: list[Record], predictions: list[list[Prediction]],
         "per_class": per_class,
         "negative_images": negatives, "negative_images_with_false_alarm": negatives_with_alarm,
         "images_with_missed_objects": len(failures),
+        "per_sequence": per_sequence,
         "worst_images": failures[:50],
     }
 
@@ -203,6 +228,13 @@ def format_report(report: dict) -> str:
         f"{report['images_with_missed_objects']} images had a missed object; "
         f"{report['negative_images_with_false_alarm']} of {report['negative_images']} "
         "object-free images raised a false alarm.")
+    if len(report.get("per_sequence", {})) > 1:
+        lines.append(f"{'sequence':<24}{'images':>8}{'objects':>8}{'recall':>8}{'prec':>7}"
+                     f"{'missed':>8}{'props/img':>10}")
+        for seq, q in report["per_sequence"].items():
+            lines.append(f"{seq:<24}{q['images']:>8}{q['objects']:>8}{pct(q['recall']):>8}"
+                         f"{pct(q['precision']):>7}{q['missed']:>8}"
+                         f"{q['proposals_per_image']:>10.1f}")
     return "\n".join(lines)
 
 
