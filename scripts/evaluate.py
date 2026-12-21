@@ -13,6 +13,11 @@ Reported numbers:
 * False-alarm rate on images that contain no objects.
 * The images with the most missed objects, so failures can be inspected.
 
+``--class-agnostic`` scores every proposal against every object, whatever the
+labels. That is how the review app uses a detector (any proposal is shown to the
+analyst), and the only fair way to score a model not trained on the dataset's
+classes, such as the generic COCO baseline.
+
 Survey-assist only: these scores describe one dataset. They are not evidence
 that the detector finds ordnance elsewhere, and never that ground is safe.
 """
@@ -30,6 +35,22 @@ from yolo_data import Record, describe, load_split, read_class_names
 
 Prediction = tuple[int, float, float, float, float, float]  # class, score, x1, y1, x2, y2
 IOU_THRESHOLDS = [round(0.5 + 0.05 * i, 2) for i in range(10)]
+AGNOSTIC_NAMES = {0: "any object"}
+
+
+def class_agnostic(records: list[Record], predictions: list[list[Prediction]]
+                   ) -> tuple[list[Record], list[list[Prediction]]]:
+    """Collapse every ground-truth and predicted class into one."""
+    return ([Record(r.image, r.width, r.height, [(0, *b[1:]) for b in r.boxes])
+             for r in records],
+            [[(0, *p[1:]) for p in preds] for preds in predictions])
+
+
+def evenly_spaced(records: list[Record], n: int | None) -> list[Record]:
+    """``n`` records spread evenly over the (sorted) split, so every sequence is represented."""
+    if n is None or n >= len(records):
+        return records
+    return [records[i * len(records) // n] for i in range(n)]
 
 
 def _iou(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
@@ -200,6 +221,10 @@ def main(argv: list[str] | None = None) -> dict:
                         help="lowest-scoring detections kept for AP")
     parser.add_argument("--match-iou", type=float, default=0.5)
     parser.add_argument("--limit", type=int, help="evaluate only the first N images")
+    parser.add_argument("--sample", type=int,
+                        help="evaluate N images spaced evenly across the split")
+    parser.add_argument("--class-agnostic", action="store_true",
+                        help="ignore labels: any proposal may match any object (see above)")
     parser.add_argument("--device", default=None, help="cuda, cpu, ... (default: cuda if present)")
     args = parser.parse_args(argv)
 
@@ -210,18 +235,23 @@ def main(argv: list[str] | None = None) -> dict:
     processor = RTDetrImageProcessor.from_pretrained(args.model, local_files_only=True)
     model = RTDetrForObjectDetection.from_pretrained(args.model, local_files_only=True).to(device)
     split_dir = args.data / args.split
-    records = load_split(split_dir, args.limit)
+    records = evenly_spaced(load_split(split_dir, args.limit), args.sample)
     names = {int(k): str(v) for k, v in model.config.id2label.items()}
     dataset_names = read_class_names(split_dir.parent)
-    if dataset_names and any(names.get(k) != v for k, v in dataset_names.items()):
+    if not args.class_agnostic and dataset_names and any(names.get(k) != v for k, v in dataset_names.items()):
         print(f"WARNING: model classes {names} differ from dataset classes {dataset_names}; "
               "scores are matched by class id.", file=sys.stderr)
-    print(f"Evaluating {args.model} on {split_dir} ({device}): {describe(records, names)}")
+    print(f"Evaluating {args.model} on {split_dir} ({device}): "
+          f"{describe(records, dataset_names or names)}")
 
     predictions = predict(records, processor, model, torch, min(args.min_conf, args.conf),
                           progress_every=200)
+    if args.class_agnostic:
+        records, predictions = class_agnostic(records, predictions)
+        names = AGNOSTIC_NAMES
     report = summarize(records, predictions, names, args.conf, args.match_iou)
     report.update({"model": str(args.model), "split": str(split_dir), "images": len(records),
+                   "sample": args.sample, "class_agnostic": args.class_agnostic,
                    "min_confidence_for_ap": min(args.min_conf, args.conf)})
     print(format_report(report))
     if args.out:

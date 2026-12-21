@@ -119,6 +119,26 @@ def test_loose_boxes_lower_strict_ap_only():
     assert report["per_class"]["a"]["ap50_95"] == pytest.approx(0.7)  # passes 0.50 .. 0.80
 
 
+def test_class_agnostic_scoring_ignores_labels():
+    # COCO-style ids that mean nothing for this dataset, in the right places.
+    predictions = [[(57, 0.9, 10, 10, 30, 30), (3, 0.8, 60, 60, 80, 80)],
+                   [(0, 0.7, 20, 20, 40, 40)], []]
+    by_class = evaluate.summarize(_records(), predictions, {0: "a", 1: "b"}, conf=0.15)
+    assert by_class["recall"] == 0.0  # only the id-0 box lands, on a class-1 object
+    records, preds = evaluate.class_agnostic(_records(), predictions)
+    report = evaluate.summarize(records, preds, evaluate.AGNOSTIC_NAMES, conf=0.15)
+    assert list(report["per_class"]) == ["any object"]
+    assert report["recall"] == 1.0 and report["map50"] == pytest.approx(1.0)
+
+
+def test_evenly_spaced_sample_spans_the_split():
+    records = [Record(Path(f"{i:03}.jpg"), 1, 1, []) for i in range(100)]
+    picked = [r.image.name for r in evaluate.evenly_spaced(records, 4)]
+    assert picked == ["000.jpg", "025.jpg", "050.jpg", "075.jpg"]
+    assert evaluate.evenly_spaced(records, None) is records
+    assert evaluate.evenly_spaced(records, 500) is records
+
+
 def test_training_refuses_the_held_out_site():
     import train
 
