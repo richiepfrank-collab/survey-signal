@@ -286,8 +286,9 @@ public; no release tag exists.
   detection to a background job with a progress endpoint polled by the UI.
 - [ ] **7. Validate georeferencing on real DJI frames** (with surveyed points if
   available); until then keep "not verified" in the README.
-- [ ] **8. Housekeeping:** refresh `AGENTS.md` priorities, dedupe the codex log,
-  create `tasks/lessons.md`, then tag a release once 1–4 land.
+- [ ] **8. Housekeeping:** ~~refresh `AGENTS.md` priorities~~ (done 2026-12-21), dedupe
+  the codex log, ~~create `tasks/lessons.md`~~ (done 2026-12-21), then tag a release
+  once 1–4 land.
 
 Order rationale: 1–2 are safety defects in the human-review path and are small;
 5 is the largest open value but is owner/GPU-gated and can run in parallel.
