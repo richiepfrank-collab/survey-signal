@@ -32,7 +32,7 @@ pip install -e .
 MINEMARK_MODEL=/absolute/path/to/local-model-directory minemark serve
 ```
 
-Upload GPS-tagged drone JPEGs or PNGs, review detections on the map (keys: **y** confirm / **n** reject / **u** unsure / **p** next pending; the header counts every candidate and says how many pending ones the confidence slider is hiding), then export GeoJSON, KML, or an HTML survey report. GeoTIFF orthomosaics are also supported after `pip install -e ".[geotiff]"`.
+Upload GPS-tagged drone JPEGs or PNGs, review detections on the map (keys: **y** confirm / **n** reject / **u** unsure / **p** next pending; the header counts every candidate and says how many pending ones the confidence slider is hiding), then export GeoJSON, KML, or an HTML survey report. Detection runs in the background with a per-image progress bar, so you can keep reviewing while a large orthomosaic is processed; tiles outside the orthomosaic's valid area are skipped. GeoTIFF orthomosaics are also supported after `pip install -e ".[geotiff]"`.
 
 Survey Signal will not download a model at runtime. Stage approved detector weights locally, then start it with `MINEMARK_MODEL=models/rtdetr-r18vd minemark serve`. This preserves the offline operating model and makes the exact model used in a survey traceable. The development baseline is Apache-2.0 RT-DETR-R18, a generic COCO proposal model—not an ordnance detector. See [models/README.md](models/README.md).
 

@@ -282,7 +282,7 @@ public; no release tag exists.
   (`--limit 200 --epochs 1`) to confirm the archive layout and `--amp`, then the
   full run; record the `data-ood/val` result, SHA-256, and worst-image failure
   cases in `models/README.md`. Quote only the other-site numbers.
-- [ ] **6. Large-ortho ingest:** skip tiles whose GeoTIFF mask is empty, and move
+- [x] **6. Large-ortho ingest:** skip tiles whose GeoTIFF mask is empty, and move
   detection to a background job with a progress endpoint polled by the UI.
 - [ ] **7. Validate georeferencing on real DJI frames** (with surveyed points if
   available); until then keep "not verified" in the README.
@@ -360,26 +360,47 @@ redirect). Nothing was committed from these downloads.
 Goal: a 300 MP orthomosaic must not block the browser in one silent request, and
 tiles with no image data must not be sent to the model.
 
-- [ ] **Skip empty tiles.** `TileReader.has_data(x, y, w, h)`; GeoTIFFs answer from
+- [x] **Skip empty tiles.** `TileReader.has_data(x, y, w, h)`; GeoTIFFs answer from
   `dataset_mask` for the window (no-data or alpha = 0 everywhere → skip), other
   formats always have data. `detector.detect_image(..., progress=None)` reports
   `(done, total, skipped)` after each tile; `evaluate.py` is unaffected.
-- [ ] **Jobs in the store (schema v3).** `jobs` table: id (= image id), file,
+- [x] **Jobs in the store (schema v3).** `jobs` table: id (= image id), file,
   sha256, status `queued → running → done | failed`, tiles_total/done/skipped,
   error, timestamps. No in-memory state: a restart re-queues `running` jobs, which
   is safe because an image and its detections are written in one transaction
   only when the job finishes.
-- [ ] **One background worker thread** runs jobs oldest first (CPU-bound; one at a
+- [x] **One background worker thread** runs jobs oldest first (CPU-bound; one at a
   time). Progress writes are throttled to one every 0.5 s.
-- [ ] **API.** `POST /api/upload` validates every filename and the model first
+- [x] **API.** `POST /api/upload` validates every filename and the model first
   (415/503 as now, before anything is saved), stores the files, queues one job
   each, and returns `202 {"jobs": [...]}`. `GET /api/jobs` lists jobs. Georef or
   detection errors mark the job `failed` with the message.
-- [ ] **UI.** Upload returns at once, so review can continue. The panel shows a
+- [x] **UI.** Upload returns at once, so review can continue. The panel shows a
   progress bar per queued/running job ("37/416 tiles, 120 empty skipped") and the
   error for failed ones; polling runs only while jobs are active, and detections
   refresh as each job finishes. A reload picks up running jobs.
-- [ ] **Tests.** Store job lifecycle + restart re-queue + v2→v3 migration;
+- [x] **Tests.** Store job lifecycle + restart re-queue + v2→v3 migration;
   empty-tile skipping with a stand-in model (counts model calls); API async upload,
   failure path; browser test that a held job shows progress and its candidates
   appear when it finishes. Existing upload tests wait for their job.
+
+### 2026-12-21 — review of item 6
+
+- Implemented as planned: `TileReader.has_data` + `detect_image(progress=...)`
+  (loop refactored so progress is reported in one place), schema v3 `jobs` table,
+  one worker thread, `202` upload + `GET /api/jobs`, per-job progress bars that poll
+  only while jobs are active. The upload handler is now synchronous (`def`):
+  detection used to run inside the `async` handler and blocked every other
+  request for its whole duration.
+- A whole batch is now validated before any file is saved (previously an
+  unsupported file mid-batch left the earlier ones processed but unreported).
+- Verification: `pytest -q` 41 passed, `ruff` clean. New tests: job order and
+  restart re-queue, empty tiles never reach the model (counted calls), failed job
+  reports its error and stores nothing, mixed batch rejected before saving, and a
+  browser test that holds a job mid-way to check the progress bar, then sees its
+  candidate arrive. Real model: a 4096 × 4096 GeoTIFF holding one SULAND frame
+  ran as a job with live progress; 17 of 25 tiles were skipped as empty, 7
+  proposals stored with the real weights hash. Failed-job display checked in a
+  screenshot.
+- Not verified: speed on the 312 MP DRC orthomosaic (not downloadable here).
+  Skipping helps only where the raster has a mask or alpha band.

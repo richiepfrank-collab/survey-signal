@@ -17,9 +17,9 @@ ruff check backend scripts tests
 
 ## Architecture
 
-- `backend/app.py` — FastAPI routes. Frontend served at `/`, vendored assets at `/vendor`.
-- `backend/store.py` — SQLite session store (`MINEMARK_SESSION`, default `minemark_session/`): images, detections, append-only `review_log`. All state goes through it; do not add in-memory state.
-- `backend/detector.py` — tiled inference (TILE=1024, OVERLAP=128), cross-seam NMS. Model selected by `MINEMARK_MODEL`, which must be a fully staged local RT-DETR model directory; no runtime downloads.
+- `backend/app.py` — FastAPI routes. Frontend served at `/`, vendored assets at `/vendor`. `POST /api/upload` only stores files and queues jobs (202); one background worker thread runs detection, and `GET /api/jobs` reports tile progress.
+- `backend/store.py` — SQLite session store (`MINEMARK_SESSION`, default `minemark_session/`): images, detections, ingest `jobs`, append-only `review_log`. All state goes through it; do not add in-memory state.
+- `backend/detector.py` — tiled inference (TILE=1024, OVERLAP=128), cross-seam NMS; tiles with no image data (GeoTIFF mask) are skipped, and an optional `progress` callback reports each tile. Model selected by `MINEMARK_MODEL`, which must be a fully staged local RT-DETR model directory; no runtime downloads.
 - `backend/georef.py` — EXIF GPS → per-pixel WGS84 using height above ground (`MINEMARK_AGL_M` / XMP `RelativeAltitude`), camera yaw, and 35 mm-equivalent focal length. Any assumed input adds a warning and marks positions `unverified`; never silently fall back. GeoTIFFs use their affine transform.
 - `backend/exports.py` — GeoJSON/KML (KML is hand-rolled XML; do not re-add simplekml) + Jinja2 HTML report. `DISCLAIMER` constant goes into every export.
 - `frontend/index.html` — single file, no build step; Leaflet is vendored under `frontend/vendor/leaflet/`. No external URLs in `src`/`href` (a test enforces this). The backdrop is the uploaded imagery via `/api/image/{id}/preview`; a tile basemap is opt-in through `MINEMARK_BASEMAP_URL`.
@@ -38,12 +38,11 @@ ruff check backend scripts tests
 ## Priorities (updated 2026-12-21; `tasks/todo.md` holds the detailed plan and status)
 
 1. **Fine-tune on SULAND_v2 on a GPU** (owner): `scripts/train.py`, recipe in `docs/TRAINING.md`. Report `data-ood/val` per class *and* with `--class-agnostic`, against the generic RT-DETR baseline scored the same way (recorded in `tasks/todo.md`). Record the SHA-256 and failure cases in `models/README.md`.
-2. **Large-orthomosaic ingest:** skip tiles with an empty GeoTIFF mask, and run detection as a background job with progress shown in the UI (uploads are currently one blocking request).
-3. **Validate EXIF georeferencing on real DJI frames**, ideally against surveyed points; the tests use synthetic EXIF/XMP only.
-4. **More training/evaluation data:** the DRC orthomosaic has no released object-level labels (`data/DRC_PROVENANCE.md`); for Baur et al. and others, inspect the released annotations before adding a loader to `scripts/prepare_labels.py`.
-5. **Release:** tag a version once the current branch is merged.
+2. **Validate EXIF georeferencing on real DJI frames**, ideally against surveyed points; the tests use synthetic EXIF/XMP only.
+3. **More training/evaluation data:** the DRC orthomosaic has no released object-level labels (`data/DRC_PROVENANCE.md`); for Baur et al. and others, inspect the released annotations before adding a loader to `scripts/prepare_labels.py`.
+4. **Release:** tag a version once the current branch is merged.
 
-Done, kept here so they are not redone: GeoTIFF ingest, canonical Apache-2.0 `LICENSE`, SULAND_v2 YOLO loader, confidence slider with hidden-pending counts and `p` next-pending, review selection by detection id, unlocated-hazard warnings and model SHA-256 in every export.
+Done, kept here so they are not redone: GeoTIFF ingest, canonical Apache-2.0 `LICENSE`, SULAND_v2 YOLO loader, confidence slider with hidden-pending counts and `p` next-pending, review selection by detection id, unlocated-hazard warnings and model SHA-256 in every export, background ingest jobs with tile progress and empty-tile skipping.
 
 ## Conventions
 
