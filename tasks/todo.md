@@ -451,8 +451,11 @@ a clearly visible 164 px starfish and two ~60 px distant butterflies).
   reach the app's tiled detector at survey-altitude pixel sizes. A stand-in only:
   resampling a handheld photo is not real aerial optics (no change in viewing
   angle, blur or atmosphere). Unit test covers packing and box shifting; ruff and
-  `tests/test_training.py` pass. Baseline runs at 0.075 (~15 px median object)
-  and 0.146 (~30 px) are in progress; results go in `models/README.md`.
+  `tests/test_training.py` pass. Generic baseline, class-agnostic, confidence
+  0.15: recall 88.7% at full size, 67.8% at 0.146 (29.9 px median object), 36.2%
+  at 0.075 (15.4 px). US2 is worst at every scale. Precision and AP are not
+  comparable across scales (mosaics shrink clutter too); recorded with caveats in
+  `models/README.md`.
 - **Finding, not fixed yet:** the RT-DETR processor resizes every 1024 px tile
   to 640 × 640, so a 15 px object reaches the model at ~9 px, and partial edge
   tiles are stretched. Fix candidates: 640 px tiles, or keep the aspect ratio and

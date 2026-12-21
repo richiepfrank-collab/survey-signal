@@ -59,6 +59,39 @@ oblique, near-ground footage with small distant objects (the median object is
 ~205 px; the smallest tenth under ~82 px). That is not the nadir drone view the
 app is built for, and a missed object there is still a miss.
 
+### Simulated survey altitude (a stand-in, not a field result)
+
+The held-out objects are large (median ~205 px) because the footage is handheld,
+whereas a surface mine seen from a survey drone covers roughly 10–30 px. To see
+how the generic model copes with small objects, `--scale` shrinks every frame
+and packs the results per sequence into 1024 px mosaics before running the
+app's tiled detector (2026-12-21, class-agnostic, confidence 0.15):
+
+```bash
+python scripts/evaluate.py --model models/rtdetr-r18vd --data datasets/SULAND_v2 \
+    --split data-ood/val --class-agnostic --device cpu --scale 0.075   # and 0.146
+```
+
+| Scale | Median object | Mosaics | Recall at 0.15 | Missed (of 3,856) | Worst sequence |
+|---|---|---|---|---|---|
+| 1 (above) | ~205 px | 4,436 frames | 88.7% | 434 | US2 |
+| 0.146 | 29.9 px | 375 | 67.8% | 1,241 | US2 (29.8%) |
+| 0.075 | 15.4 px | 76 | 36.2% | 2,459 | US2 (12.3%) |
+
+Reading: at the ~15 px a mine has from survey altitude, the generic model finds
+about one in three objects. Recall is the number to compare across rows.
+Precision and AP are not comparable with the full-size run (scaled runs: AP50
+69.0 at 0.146 and 46.7 at 0.075; precision 75.8% and 87.8%), because packing
+frames into mosaics shrinks the background clutter too and leaves almost no
+mine-free images (13 and 1). Also note that the RT-DETR processor resizes each
+1024 px tile to 640 px, so a 15 px object reaches the model at about 9 px; tiling
+at the model's input size may help and needs its own measurement.
+
+Limits: resampling a handheld photo is not aerial imagery. It keeps the
+handheld viewing angle and lighting and has no motion blur, haze or real lens
+softness. Real flights will likely do worse than these rows, which measure only
+what small size costs. Confirm with real survey flights that have surveyed target positions.
+
 ## Fine-tuned model
 
 Produced by `scripts/train.py` (see [docs/TRAINING.md](../docs/TRAINING.md)). Fill this in
