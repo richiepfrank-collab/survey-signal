@@ -119,6 +119,25 @@ def test_loose_boxes_lower_strict_ap_only():
     assert report["per_class"]["a"]["ap50_95"] == pytest.approx(0.7)  # passes 0.50 .. 0.80
 
 
+def test_shrunken_frames_are_packed_per_sequence_with_boxes_moved(tmp_path):
+    from PIL import Image
+
+    records = []
+    for seq, n in (("s1", 5), ("s2", 1)):
+        (tmp_path / seq).mkdir()
+        for i in range(n):
+            path = tmp_path / seq / f"{i}.png"
+            Image.new("RGB", (100, 80), (i * 40, 0, 0)).save(path)
+            records.append(Record(path, 100, 80, [(0, 20.0, 20.0, 60.0, 40.0)]))
+    mosaics = evaluate.shrink_to_mosaics(records, 0.5, tmp_path / "out", size=100)
+    # 50 x 40 cells: 2 columns x 2 rows per mosaic -> s1 needs 2 mosaics, s2 one.
+    assert [(m.image.parent.name, m.width, m.height, len(m.boxes)) for m in mosaics] == [
+        ("s1", 100, 80, 4), ("s1", 100, 40, 1), ("s2", 100, 40, 1)]
+    assert mosaics[0].boxes[3] == (0, 60.0, 50.0, 80.0, 60.0)  # 4th frame: bottom-right cell
+    with Image.open(mosaics[0].image) as image:
+        assert image.getpixel((75, 60))[0] == 120  # the 4th frame's colour, shrunk into place
+
+
 def test_operating_point_is_also_reported_per_sequence():
     records = [Record(Path("s1/a.jpg"), 100, 100, [(0, 10.0, 10.0, 30.0, 30.0)]),
                Record(Path("s1/b.jpg"), 100, 100, []),

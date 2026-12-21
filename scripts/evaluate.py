@@ -15,6 +15,13 @@ Reported numbers:
 * The same operating-point numbers per sequence (each image's parent folder),
   because one flight's conditions can dominate a whole split.
 
+``--scale F`` simulates a higher flight: every frame is shrunk by ``F`` and the
+shrunken frames of each sequence are packed into tile-sized mosaics. Packing
+matters because the model resizes each tile to its 640-pixel input, so a lone
+shrunken frame would simply be enlarged again. It is a stand-in for real aerial
+imagery, not a substitute: resampling a close-up is not the optics, blur and
+viewing angle of a camera at altitude. Report it as such.
+
 ``--class-agnostic`` scores every proposal against every object, whatever the
 labels. That is how the review app uses a detector (any proposal is shown to the
 analyst), and the only fair way to score a model not trained on the dataset's
@@ -28,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -46,6 +54,40 @@ def class_agnostic(records: list[Record], predictions: list[list[Prediction]]
     return ([Record(r.image, r.width, r.height, [(0, *b[1:]) for b in r.boxes])
              for r in records],
             [[(0, *p[1:]) for p in preds] for preds in predictions])
+
+
+def shrink_to_mosaics(records: list[Record], scale: float, out_dir: Path,
+                      size: int) -> list[Record]:
+    """Shrink every frame by ``scale`` and pack each sequence's frames into ``size`` mosaics."""
+    from PIL import Image
+
+    by_sequence: dict[str, list[Record]] = {}
+    for record in records:
+        by_sequence.setdefault(record.image.parent.name, []).append(record)
+    mosaics = []
+    for sequence, group in by_sequence.items():
+        cell_w = max(1, round(max(r.width for r in group) * scale))
+        cell_h = max(1, round(max(r.height for r in group) * scale))
+        cols, rows = max(1, size // cell_w), max(1, size // cell_h)
+        for start in range(0, len(group), cols * rows):
+            chunk = group[start:start + cols * rows]
+            used_rows = -(-len(chunk) // cols)
+            canvas = Image.new("RGB", (cols * cell_w, used_rows * cell_h))
+            boxes = []
+            for k, record in enumerate(chunk):
+                ox, oy = (k % cols) * cell_w, (k // cols) * cell_h
+                with Image.open(record.image) as image:
+                    small = image.convert("RGB").resize(
+                        (max(1, round(record.width * scale)), max(1, round(record.height * scale))),
+                        Image.Resampling.LANCZOS)
+                canvas.paste(small, (ox, oy))
+                boxes += [(c, ox + x1 * scale, oy + y1 * scale, ox + x2 * scale, oy + y2 * scale)
+                          for c, x1, y1, x2, y2 in record.boxes]
+            path = out_dir / sequence / f"mosaic_{start // (cols * rows):04d}.png"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            canvas.save(path)
+            mosaics.append(Record(path, canvas.width, canvas.height, boxes))
+    return mosaics
 
 
 def evenly_spaced(records: list[Record], n: int | None) -> list[Record]:
@@ -255,6 +297,8 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--limit", type=int, help="evaluate only the first N images")
     parser.add_argument("--sample", type=int,
                         help="evaluate N images spaced evenly across the split")
+    parser.add_argument("--scale", type=float,
+                        help="simulate a higher flight: shrink frames by this factor into mosaics")
     parser.add_argument("--class-agnostic", action="store_true",
                         help="ignore labels: any proposal may match any object (see above)")
     parser.add_argument("--device", default=None, help="cuda, cpu, ... (default: cuda if present)")
@@ -273,17 +317,24 @@ def main(argv: list[str] | None = None) -> dict:
     if not args.class_agnostic and dataset_names and any(names.get(k) != v for k, v in dataset_names.items()):
         print(f"WARNING: model classes {names} differ from dataset classes {dataset_names}; "
               "scores are matched by class id.", file=sys.stderr)
-    print(f"Evaluating {args.model} on {split_dir} ({device}): "
-          f"{describe(records, dataset_names or names)}")
-
-    predictions = predict(records, processor, model, torch, min(args.min_conf, args.conf),
-                          progress_every=200)
+    with tempfile.TemporaryDirectory() as mosaic_dir:
+        if args.scale:
+            frames = len(records)
+            records = shrink_to_mosaics(records, args.scale, Path(mosaic_dir), detector.TILE)
+            sizes = sorted(max(b[3] - b[1], b[4] - b[2]) for r in records for b in r.boxes)
+            print(f"Scaled by {args.scale}: {frames} frames in {len(records)} mosaics; median "
+                  f"object {sizes[len(sizes) // 2]:.1f} px" if sizes else "")
+        print(f"Evaluating {args.model} on {split_dir} ({device}): "
+              f"{describe(records, dataset_names or names)}")
+        predictions = predict(records, processor, model, torch, min(args.min_conf, args.conf),
+                              progress_every=200)
     if args.class_agnostic:
         records, predictions = class_agnostic(records, predictions)
         names = AGNOSTIC_NAMES
     report = summarize(records, predictions, names, args.conf, args.match_iou)
     report.update({"model": str(args.model), "split": str(split_dir), "images": len(records),
-                   "sample": args.sample, "class_agnostic": args.class_agnostic,
+                   "sample": args.sample, "scale": args.scale,
+                   "class_agnostic": args.class_agnostic,
                    "min_confidence_for_ap": min(args.min_conf, args.conf)})
     print(format_report(report))
     if args.out:
