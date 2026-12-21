@@ -12,4 +12,3 @@ Judges want to see how Codex was used. Append an entry each session — one line
 | 2026-07-18 | Ran a genuine DRC GeoTIFF through upload, RT-DETR proposal, WGS84 mapping, crop, confirmation, and GeoJSON export | Four generic proposals; no ordnance-quality claim |
 | 2026-07-18 | Updated the Build Week narrative to distinguish the verified local generic baseline from a future validated ordnance model | Training remains data-gated |
 | 2026-07-18 | Incorporated official Build Week submission requirements into README, submission materials, and a Devpost checklist | External form/video actions remain manual |
-| 2026-07-18 | Migrated the runtime model contract from AGPL-licensed Ultralytics YOLO to a local-only Apache-2.0 RT-DETR baseline | Model binaries remain ignored |
