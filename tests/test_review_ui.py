@@ -1,0 +1,121 @@
+"""Browser tests: a review decision must only ever apply to the candidate on screen.
+
+Run against the real frontend in headless Chromium. Skipped when Playwright is not
+installed; set ``CHROMIUM_PATH`` to use an already-installed Chromium binary.
+"""
+import os
+import socket
+import threading
+import time
+
+import pytest
+from test_pipeline import _gps_jpeg
+
+from backend import detector
+from backend.detector import Detection
+
+sync_api = pytest.importorskip("playwright.sync_api")
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    """Serve the app on a free local port, with a stand-in detector whose output is settable."""
+    import uvicorn
+    from fastapi.testclient import TestClient
+
+    from backend import app as app_module
+
+    monkeypatch.delenv("MINEMARK_AGL_M", raising=False)
+    monkeypatch.delenv("MINEMARK_BASEMAP_URL", raising=False)
+    confs = [0.9, 0.4]
+    monkeypatch.setattr(detector, "get_model", lambda: None)
+    monkeypatch.setattr(detector, "detect_image", lambda path: [
+        Detection(150 + 20 * i, 140, 170 + 20 * i, 160, conf=c, label="object")
+        for i, c in enumerate(confs)])
+    original = app_module.DATA_DIR
+    app_module.configure(tmp_path / "session")
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    uv = uvicorn.Server(uvicorn.Config(app_module.app, host="127.0.0.1", port=port,
+                                       log_level="warning"))
+    thread = threading.Thread(target=uv.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not uv.started:
+        assert time.monotonic() < deadline, "test server did not start"
+        time.sleep(0.05)
+
+    api = TestClient(app_module.app)
+
+    def upload(name: str, detection_confs: list[float]) -> None:
+        confs[:] = detection_confs
+        path = _gps_jpeg(tmp_path / name, xmp={"RelativeAltitude": "+40.00",
+                                               "GimbalYawDegree": "0.00"})
+        with path.open("rb") as handle:
+            assert api.post("/api/upload", files={"files": (name, handle, "image/jpeg")}
+                            ).status_code == 200
+
+    yield f"http://127.0.0.1:{port}", api, upload
+    uv.should_exit = True
+    thread.join(timeout=10)
+    app_module.configure(original)
+
+
+@pytest.fixture
+def page():
+    with sync_api.sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH") or None)
+        yield browser.new_page()
+        browser.close()
+
+
+def _set_threshold(page, value: float, expect_pending: int) -> None:
+    page.eval_on_selector("#threshold", """(el, v) => {
+        el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); }""", str(value))
+    page.wait_for_function(
+        "n => document.getElementById('counts').textContent.includes('pending: ' + n)",
+        arg=expect_pending)
+
+
+def _selected_conf(page) -> str:
+    return page.text_content("#meta").split("conf ")[1].split(" ")[0]
+
+
+def test_decision_follows_the_candidate_on_screen_after_the_list_changes(server, page):
+    base, api, upload = server
+    upload("first.jpg", [0.9, 0.4])
+    page.goto(base)
+    page.wait_for_function("document.getElementById('counts').textContent.includes('pending: 2')")
+    page.keyboard.press("ArrowRight")
+    assert _selected_conf(page) == "0.90"
+    on_screen = page.get_attribute("#crop", "src").rsplit("/", 1)[1]
+
+    # Another analyst adds imagery with a stronger candidate; any refresh re-sorts the list.
+    upload("second.jpg", [0.95, 0.3])
+    _set_threshold(page, 0.1, expect_pending=4)
+    assert _selected_conf(page) == "0.90"
+    with page.expect_response(lambda r: "/status/" in r.url):
+        page.keyboard.press("y")
+
+    confirmed = [d["id"] for d in api.get("/api/detections").json()["detections"]
+                 if d["status"] == "confirmed"]
+    assert confirmed == [on_screen]
+
+
+def test_hiding_the_selected_candidate_clears_the_review_panel(server, page):
+    base, api, upload = server
+    upload("first.jpg", [0.9, 0.4])
+    page.goto(base)
+    page.wait_for_function("document.getElementById('counts').textContent.includes('pending: 2')")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    assert _selected_conf(page) == "0.40"
+
+    _set_threshold(page, 0.5, expect_pending=1)
+    assert page.get_attribute("#crop", "src") is None
+    assert "below the confidence threshold" in page.text_content("#meta")
+    page.keyboard.press("y")  # nothing is selected, so nothing may be recorded
+    page.wait_for_timeout(300)
+    assert api.get("/api/audit").json()["review_log"] == []

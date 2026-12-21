@@ -15,6 +15,23 @@ DISCLAIMER = (
 )
 
 
+def unlocated(detections: list[dict], statuses=("confirmed",)) -> list[dict]:
+    """Exported-status candidates with no map position, which cannot be map features.
+
+    They come from imagery without GPS or a CRS. A reviewed hazard must never drop out
+    of an export unannounced, so every export lists them.
+    """
+    return [{"id": d["id"], "label": d["label"], "status": d["status"],
+             "source_image": d.get("image", "")}
+            for d in detections if d["status"] in statuses and d.get("lon") is None]
+
+
+def _unlocated_warning(missing: list[dict]) -> str:
+    return (f"{len(missing)} reviewed candidate(s) have no map position and are not included "
+            "as map features: " + ", ".join(f"{m['id']} ({m['source_image']})" for m in missing)
+            + ". Locate them from their source images.")
+
+
 def to_geojson(detections: list[dict], statuses=("confirmed",)) -> dict:
     feats = []
     for d in detections:
@@ -30,12 +47,13 @@ def to_geojson(detections: list[dict], statuses=("confirmed",)) -> dict:
                 "reviewed_by": d.get("reviewed_by"), "reviewed_utc": d.get("reviewed_utc"),
             },
         })
-    return {
-        "type": "FeatureCollection",
-        "features": feats,
-        "properties": {"generator": "Survey Signal v0.1.0", "disclaimer": DISCLAIMER,
-                       "generated_utc": _dt.datetime.now(_dt.timezone.utc).isoformat()},
-    }
+    missing = unlocated(detections, statuses)
+    properties = {"generator": "Survey Signal v0.1.0", "disclaimer": DISCLAIMER,
+                  "generated_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+                  "unlocated_candidates": missing}
+    if missing:
+        properties["warning"] = _unlocated_warning(missing)
+    return {"type": "FeatureCollection", "features": feats, "properties": properties}
 
 
 def to_kml(detections: list[dict], statuses=("confirmed",)) -> str:
@@ -50,10 +68,12 @@ def to_kml(detections: list[dict], statuses=("confirmed",)) -> str:
             f"image={escape(d.get('image', ''))}</description>"
             f"<Point><coordinates>{d['lon']},{d['lat']},0</coordinates></Point></Placemark>"
         )
+    missing = unlocated(detections, statuses)
+    description = DISCLAIMER + (" WARNING: " + _unlocated_warning(missing) if missing else "")
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
-        f"<name>Survey Signal hazard candidates</name><description>{escape(DISCLAIMER)}</description>"
+        f"<name>Survey Signal hazard candidates</name><description>{escape(description)}</description>"
         + "".join(placemarks) + "</Document></kml>"
     )
 
@@ -75,6 +95,8 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:.4
 <tr><th>Confirmed / Rejected / Unsure / Pending</th><td>{{ n_confirmed }} / {{ n_rejected }} / {{ n_unsure }} / {{ n_pending }}</td></tr>
 </table>
 <h2>Confirmed &amp; unsure candidates</h2>
+{% if n_unlocated %}<p class="warn">⚠ {{ n_unlocated }} of these have no map position (Lat/Lon "—")
+and are not features in the GeoJSON or KML exports. Locate them from their source images.</p>{% endif %}
 <table><tr><th>ID</th><th>Label</th><th>Conf</th><th>Status</th><th>Lat</th><th>Lon</th>
 <th>Position</th><th>Reviewed by</th><th>Reviewed (UTC)</th><th>Image</th></tr>
 {% for d in rows %}<tr><td>{{ d.id }}</td><td>{{ d.label }}</td><td>{{ "%.2f"|format(d.conf) }}</td>
@@ -109,6 +131,7 @@ def to_report_html(detections: list[dict], model_name: str, n_images: int,
         analyst=analyst, model=model_name, n_images=n_images, n_total=len(detections),
         n_confirmed=len(by("confirmed")), n_rejected=len(by("rejected")),
         n_unsure=len(by("unsure")), n_pending=len(by("pending")), rows=rows,
+        n_unlocated=len(unlocated(detections, ("confirmed", "unsure"))),
         images=images or [],
     )
 

@@ -296,3 +296,51 @@ def test_geotiff_preview_is_decimated_and_masked(tmp_path):
     preview = render_preview(str(source), max_px=300)
     assert preview.size == (200, 300) and preview.mode == "RGBA"
     assert preview.getpixel((100, 10))[3] == 0 and preview.getpixel((100, 290))[3] == 255
+
+
+def test_exports_announce_confirmed_candidates_without_a_position():
+    from backend.exports import to_kml, to_report_html
+
+    dets = [
+        {"id": "a", "label": "ordnance", "conf": 0.9, "status": "confirmed",
+         "lon": 104.9, "lat": 13.5, "image": "x.jpg"},
+        {"id": "b", "label": "ordnance", "conf": 0.8, "status": "confirmed",
+         "lon": None, "lat": None, "image": "nogps.jpg"},
+        {"id": "c", "label": "ordnance", "conf": 0.7, "status": "rejected",
+         "lon": None, "lat": None, "image": "nogps.jpg"},
+        {"id": "d", "label": "ordnance", "conf": 0.6, "status": "unsure",
+         "lon": None, "lat": None, "image": "nogps.jpg"},
+    ]
+    gj = to_geojson(dets)
+    assert [f["properties"]["id"] for f in gj["features"]] == ["a"]
+    assert [m["id"] for m in gj["properties"]["unlocated_candidates"]] == ["b"]
+    assert "b (nogps.jpg)" in gj["properties"]["warning"]
+    with_unsure = to_geojson(dets, ("confirmed", "unsure"))["properties"]
+    assert [m["id"] for m in with_unsure["unlocated_candidates"]] == ["b", "d"]
+
+    kml = to_kml(dets)
+    assert "WARNING: 1 reviewed candidate(s) have no map position" in kml and "b (nogps.jpg)" in kml
+    assert "2 of these have no map position" in to_report_html(dets, "m", 2)
+
+
+def test_exports_without_unlocated_candidates_carry_no_warning():
+    dets = [{"id": "a", "label": "o", "conf": 0.9, "status": "confirmed",
+             "lon": 104.9, "lat": 13.5, "image": "x.jpg"}]
+    props = to_geojson(dets)["properties"]
+    assert props["unlocated_candidates"] == [] and "warning" not in props
+
+
+def test_confirmed_detection_from_an_image_without_gps_is_listed_in_geojson(client, tmp_path):
+    from PIL import Image
+
+    path = tmp_path / "nogps.jpg"
+    Image.new("RGB", (400, 300), (90, 120, 60)).save(path, format="JPEG")
+    with path.open("rb") as handle:
+        client.post("/api/upload", files={"files": ("nogps.jpg", handle, "image/jpeg")})
+    det = client.get("/api/detections").json()["detections"][0]
+    assert det["lat"] is None
+    client.post(f"/api/detections/{det['id']}/status/confirmed")
+    exported = client.get("/api/export/geojson").json()
+    assert exported["features"] == []
+    assert [m["id"] for m in exported["properties"]["unlocated_candidates"]] == [det["id"]]
+    assert det["id"] in client.get("/api/export/kml").text

@@ -8,5 +8,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - run: pip install -e ".[dev]"
+      # Browser tests (tests/test_review_ui.py) skip without Playwright; run them in CI.
+      - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: ruff check backend scripts tests
       - run: pytest -q

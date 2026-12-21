@@ -30,6 +30,7 @@
   <button id="uploadBtn" onclick="upload()">Upload &amp; detect</button>
   <label class="muted">Analyst <input id="analyst" type="text" maxlength="80" placeholder="name or ID"></label>
   <span id="counts"></span>
+  <span id="unlocated" class="warn"></span>
   <label class="muted">Show confidence ≥ <output id="thresholdValue">0.15</output>
     <input id="threshold" type="range" min="0.05" max="0.95" step="0.05" value="0.15"></label>
   <span style="flex:1"></span>
@@ -67,7 +68,9 @@ const map = L.map('map', {minZoom: 1, maxZoom: 26, zoomSnap: 0.5}).setView([20, 
 L.control.scale({imperial: false}).addTo(map);
 map.attributionControl.setPrefix(false);
 
-let allDets = [], dets = [], idx = -1, markers = {}, images = {}, overlays = {};
+// The review selection is held by detection id, never by list position: the list is
+// rebuilt on every refresh, and a decision must only apply to the candidate on screen.
+let allDets = [], dets = [], selectedId = null, markers = {}, images = {}, overlays = {};
 
 const analystInput = document.getElementById('analyst');
 function analyst() { return analystInput.value.trim() || 'unspecified'; }
@@ -132,10 +135,16 @@ async function refresh(fit = true) {
     if (d.lat == null) return;
     pts.push([d.lat, d.lon]);
     markers[d.id] = L.circleMarker([d.lat, d.lon], {radius:8, color:colors[d.status], fillOpacity:.7})
-      .addTo(map).on('click', () => select(i));
+      .addTo(map).on('click', () => select(indexOf(d.id)));
   });
   const boxes = Object.values(images).filter(im => im.bounds).flatMap(im => im.bounds);
   if (fit && (pts.length || boxes.length)) map.fitBounds(pts.concat(boxes), {padding:[40,40]});
+  if (selectedId !== null) {
+    const i = indexOf(selectedId);
+    if (i >= 0) select(i, false);
+    else clearSelection('The selected candidate is below the confidence threshold. ' +
+                        'Lower the threshold or pick another candidate.');
+  }
   counts();
 }
 
@@ -144,12 +153,28 @@ function counts() {
   dets.forEach(d => c[d.status]++);
   document.getElementById('counts').innerHTML =
     Object.entries(c).map(([k,v]) => `<span class="badge b-${k}">${k}: ${v}</span>`).join(' ');
+  // Reviewed hazards without a map position cannot be GeoJSON/KML features; say so.
+  const unlocated = allDets.filter(d => d.lat == null && (d.status === 'confirmed' || d.status === 'unsure'));
+  document.getElementById('unlocated').textContent = unlocated.length
+    ? `⚠ ${unlocated.length} confirmed/unsure candidate(s) have no map position: they are not ` +
+      'GeoJSON/KML features (listed in the export metadata and the report).'
+    : '';
 }
 
-function select(i) {
+function indexOf(id) { return dets.findIndex(d => d.id === id); }
+
+function clearSelection(note) {
+  selectedId = null;
+  document.getElementById('crop').removeAttribute('src');
+  document.getElementById('meta').textContent = note;
+  document.getElementById('geowarn').textContent = '';
+  document.getElementById('pos').textContent = '';
+}
+
+function select(i, pan = true) {
   if (i < 0 || i >= dets.length) return;
-  idx = i;
-  const d = dets[idx];
+  const d = dets[i];
+  selectedId = d.id;
   document.getElementById('crop').src = `/api/crop/${d.id}`;
   document.getElementById('meta').textContent =
     `${d.label} · conf ${d.conf.toFixed(2)} · ${d.status} · ${d.image}` +
@@ -158,26 +183,32 @@ function select(i) {
   const geo = (images[d.image_id] || {}).geo;
   document.getElementById('geowarn').textContent =
     geo && geo.warnings.length ? '⚠ Position check: ' + geo.warnings.join(' ') : '';
-  document.getElementById('pos').textContent = `${idx+1}/${dets.length}`;
-  if (d.lat != null) map.panTo([d.lat, d.lon]);
+  document.getElementById('pos').textContent = `${i+1}/${dets.length}`;
+  if (pan && d.lat != null) map.panTo([d.lat, d.lon]);
 }
 
 async function mark(status) {
-  if (idx < 0) return;
-  const d = dets[idx];
-  const response = await fetch(`/api/detections/${d.id}/status/${status}?analyst=${encodeURIComponent(analyst())}`, {method:'POST'})
+  const id = selectedId;
+  if (id === null) return;
+  const who = analyst();
+  const response = await fetch(`/api/detections/${id}/status/${status}?analyst=${encodeURIComponent(who)}`, {method:'POST'})
     .catch(() => ({ok: false}));
   if (!response.ok) {
     document.getElementById('meta').textContent = 'Decision was NOT saved — check that the server is running.';
     return;
   }
-  d.status = status; d.reviewed_by = analyst();
-  if (markers[d.id]) markers[d.id].setStyle({color: colors[status]});
+  // The list may have been rebuilt while the request was in flight: update by id.
+  const d = allDets.find(x => x.id === id);
+  if (d) { d.status = status; d.reviewed_by = who; }
+  if (markers[id]) markers[id].setStyle({color: colors[status]});
   counts();
-  step(1);
+  if (selectedId === id) step(1);
 }
 
-function step(n) { select(Math.min(Math.max(idx + n, 0), dets.length - 1)); }
+function step(n) {
+  const i = indexOf(selectedId);
+  select(i < 0 ? 0 : Math.min(Math.max(i + n, 0), dets.length - 1));
+}
 
 document.getElementById('threshold').addEventListener('input', e => {
   document.getElementById('thresholdValue').textContent = Number(e.target.value).toFixed(2);

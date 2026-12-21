@@ -241,10 +241,13 @@ public; no release tag exists.
 ### Findings
 
 - **Review can record a decision against the wrong candidate.** The frontend keeps
-  the selected candidate as an index into the filtered list. Moving the confidence
-  slider (or any `refresh()`) rebuilds that list but keeps the index and the old
-  crop, so the next `y`/`n`/`u` applies to a different detection than the one on
-  screen (`frontend/index.html`, `refresh()`/`mark()`).
+  the selected candidate as an index into the filtered list. Every `refresh()`
+  rebuilds that list but keeps the index and the old crop. *Corrected on
+  2026-12-21 after reproduction:* the slider alone cannot shift the list (it is
+  sorted by confidence, so filtering only removes items from the end). Instead it
+  leaves a hidden candidate on screen while `y`/`n`/`u` fail silently. A wrong-
+  candidate decision needs new detections in the session (for example from another
+  tab) followed by a refresh; a browser test reproduced exactly that.
 - **Confirmed candidates without a position vanish from GeoJSON/KML.** Detections
   from images with no GPS/CRS are skipped silently by `to_geojson`/`to_kml`; only
   the HTML report mentions it. A confirmed hazard must never drop out of an export
@@ -265,10 +268,10 @@ public; no release tag exists.
 
 ### Plan
 
-- [ ] **1. Key the review selection by detection id** and re-select (or clear)
+- [x] **1. Key the review selection by detection id** and re-select (or clear)
   after every refresh, so a decision can only apply to the candidate on screen.
   Add a headless-browser regression test that moves the slider and then confirms.
-- [ ] **2. Make missing positions loud in exports:** add the count and ids of
+- [x] **2. Make missing positions loud in exports:** add the count and ids of
   confirmed/unsure candidates without coordinates to the GeoJSON `properties` and
   the KML description; warn in the UI before export. Unit-test both.
 - [ ] **3. Show hidden work:** display "N pending below threshold" and add a
@@ -288,3 +291,20 @@ public; no release tag exists.
 
 Order rationale: 1–2 are safety defects in the human-review path and are small;
 5 is the largest open value but is owner/GPU-gated and can run in parallel.
+
+### 2026-12-21 — review of items 1 and 2 (approved by owner)
+
+- `frontend/index.html`: selection is `selectedId`, never a list index. After each
+  refresh the panel re-selects that id or, if the threshold hides it, clears and
+  says so; `mark()` records against the id captured before the request and updates
+  state by id. Marker clicks look up by id.
+- `backend/exports.py`: `unlocated()` lists exported-status candidates with no
+  coordinates. GeoJSON carries `properties.unlocated_candidates` (always present)
+  and a `warning` when non-empty; the KML description and HTML report carry the
+  same warning. They stay out of the features (KML cannot hold them, and null
+  geometries confuse common GIS tools); the UI header warns before export.
+- Verification: `tests/test_review_ui.py` (headless Chromium) failed on the old
+  frontend (the 0.95 candidate was confirmed while the 0.90 one was on screen; a
+  hidden candidate stayed in the panel) and passes now. `pytest -q` 30 passed,
+  `ruff` clean. CI now installs Playwright + Chromium so the browser tests run
+  there instead of being skipped. The header warning was checked by hand.
