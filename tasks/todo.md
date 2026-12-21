@@ -354,3 +354,32 @@ redirect). Nothing was committed from these downloads.
 - Still not verified: training or evaluation on real SULAND images (16.7 GB
   archive; no GPU here). The repo also has a separate `ood.zip` (2.75 GB) that
   would allow a CPU baseline score of the generic model on the held-out site.
+
+## Item 6 — orthomosaic ingest with progress (owner asked to start, 2026-12-21)
+
+Goal: a 300 MP orthomosaic must not block the browser in one silent request, and
+tiles with no image data must not be sent to the model.
+
+- [ ] **Skip empty tiles.** `TileReader.has_data(x, y, w, h)`; GeoTIFFs answer from
+  `dataset_mask` for the window (no-data or alpha = 0 everywhere → skip), other
+  formats always have data. `detector.detect_image(..., progress=None)` reports
+  `(done, total, skipped)` after each tile; `evaluate.py` is unaffected.
+- [ ] **Jobs in the store (schema v3).** `jobs` table: id (= image id), file,
+  sha256, status `queued → running → done | failed`, tiles_total/done/skipped,
+  error, timestamps. No in-memory state: a restart re-queues `running` jobs, which
+  is safe because an image and its detections are written in one transaction
+  only when the job finishes.
+- [ ] **One background worker thread** runs jobs oldest first (CPU-bound; one at a
+  time). Progress writes are throttled to one every 0.5 s.
+- [ ] **API.** `POST /api/upload` validates every filename and the model first
+  (415/503 as now, before anything is saved), stores the files, queues one job
+  each, and returns `202 {"jobs": [...]}`. `GET /api/jobs` lists jobs. Georef or
+  detection errors mark the job `failed` with the message.
+- [ ] **UI.** Upload returns at once, so review can continue. The panel shows a
+  progress bar per queued/running job ("37/416 tiles, 120 empty skipped") and the
+  error for failed ones; polling runs only while jobs are active, and detections
+  refresh as each job finishes. A reload picks up running jobs.
+- [ ] **Tests.** Store job lifecycle + restart re-queue + v2→v3 migration;
+  empty-tile skipping with a stand-in model (counts model calls); API async upload,
+  failure path; browser test that a held job shows progress and its candidates
+  appear when it finishes. Existing upload tests wait for their job.
