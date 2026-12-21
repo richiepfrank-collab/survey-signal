@@ -327,3 +327,29 @@ Order rationale: 1–2 are safety defects in the human-review path and are small
   v1→v2 migration, export/API checksum), `ruff` clean, header layout checked in a
   screenshot. Not verified: hashing the real RT-DETR weights (not staged in this
   environment; Hugging Face is unreachable here).
+
+### 2026-12-21 — real-model and dataset checks (Hugging Face access granted)
+
+The owner approved a personal `survey-signal` cloud environment that adds
+`huggingface.co` and its download hosts (`us.aws.cdn.hf.co` is where weights
+redirect). Nothing was committed from these downloads.
+
+- **Staged weights match the record.** `scripts/stage_model.py` staged
+  `PekingU/rtdetr_r18vd`; `model.safetensors` SHA-256 is
+  `fe87a5a30f5daf298d10794c7682a63b6107986f97d6a770ba948d89e4340093`, as in
+  `models/README.md`.
+- **Real-model end-to-end through the API.** A GPS-tagged street photo
+  (Hugging Face documentation image, 612 × 415) went through upload → RT-DETR →
+  confirm → crop → GeoJSON/KML/report: 11 COCO proposals (cars), one confirmed
+  feature exported, and the real weights hash on the image, the feature, the
+  collection `models`, the KML, and the report. The upload took 43.6 s on CPU,
+  mostly one-off model loading (not separately timed).
+- **SULAND_v2 annotations match the training code.** The 7 MB annotation archive
+  has the `data-iid/{train,val,test}` + `data-ood/val` layout `train.py` expects;
+  `read_class_names` reads `{0: butterfly, 1: starfish}` from `ITA.yaml`/`USA.yaml`.
+  Every label line has 5 in-range values. Images/boxes: train 22,756/6,711,
+  val 2,836/804, test 3,743/1,056, ood val 4,436/3,856 — 33,771 images and 12,427
+  boxes (the card says 12,433). 73% of training images are negatives.
+- Still not verified: training or evaluation on real SULAND images (16.7 GB
+  archive; no GPU here). The repo also has a separate `ood.zip` (2.75 GB) that
+  would allow a CPU baseline score of the generic model on the held-out site.
