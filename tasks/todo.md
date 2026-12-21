@@ -416,3 +416,30 @@ across sequences); both unit-tested. Full-split CPU run, recorded in
 (434 missed), precision 7.0%, 849/850 mine-free frames with a false alarm. Worst
 misses are in US2, oblique near-ground footage (inspected: frame US2/00095 misses
 a clearly visible 164 px starfish and two ~60 px distant butterflies).
+
+### 2026-12-21 — layout, environment setup, per-sequence scoring (owner: "do all")
+
+- **Review layout.** The main area had a fixed `calc(100vh - 62px)` height, but
+  the header wraps to two or three rows below ~1600 px, so the map bottom and its
+  scale bar were off-screen (map ended at 737 px / 785 px in a 700 px window at
+  1400 / 900 px wide). The page is now a flex column; the crop image is hidden
+  until a candidate is selected instead of showing a broken-image icon. Browser
+  test at both widths failed before and passes now; screenshots checked.
+- **Cloud environment setup script** (owner approved, saved on the personal
+  `survey-signal` environment with `CHROMIUM_PATH=/opt/pw-browsers/chromium`):
+  installs `.[dev,geotiff]` + `playwright` and stages RT-DETR-R18 if missing.
+  Both branches ran here from the checkout's parent directory (install 2 min 47 s;
+  staging 11 s, checksum matches); `pytest -q` then passed (44) on the system
+  Python. Without `CHROMIUM_PATH` the browser tests error, because the
+  preinstalled Chromium is older than the pip Playwright expects. Unproven until a
+  fresh session starts on that environment.
+- **No straight-down drone subset exists in the SULAND_v2 held-out site.**
+  Inspected three frames from each of the 10 USA sequences: all are close-range
+  handheld/ground-level footage (a shadow of the operator in US6, a shoe in US10);
+  US1–US3 are oblique with the horizon in view, US4–US10 point roughly downward
+  from about walking height. Objects are large: median box 13.5% of the frame
+  (Italy training site: 6.6%, ~125 px), whereas a PFM-1 seen from a survey drone
+  at typical altitude would be roughly 10–20 px. So SULAND scores, before or after
+  fine-tuning, say little about detection in survey-altitude drone imagery.
+  `evaluate.py` now reports operating-point results per sequence instead, so the
+  oblique and downward-looking sequences can be read separately.
