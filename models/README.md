@@ -59,6 +59,19 @@ oblique, near-ground footage with small distant objects (the median object is
 ~205 px; the smallest tenth under ~82 px). That is not the nadir drone view the
 app is built for, and a missed object there is still a miss.
 
+By camera angle (1,500 frames spread evenly across the ten sequences, rerun on
+2026-12-21 with `--sample 1500`; AP50 51.1 and recall 89.2% overall, close to the
+full run above):
+
+| Sequences | Frames | Objects | Recall at 0.15 | Missed | Precision |
+|---|---|---|---|---|---|
+| US1–US3, oblique, horizon in view | 324 | 375 | 78.9% | 79 | 6–9% |
+| US4–US10, camera pointing down from walking height | 1,176 | 930 | 93.3% | 62 | 5–12% |
+
+Every one of the 288 mine-free frames in the subset raised a false alarm. The
+downward-looking sequences are closer to a survey view, but the objects there
+are still far larger than from a drone; see the next section.
+
 ### Simulated survey altitude (a stand-in, not a field result)
 
 The held-out objects are large (median ~205 px) because the footage is handheld,

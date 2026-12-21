@@ -468,3 +468,10 @@ a clearly visible 164 px starfish and two ~60 px distant butterflies).
   So no loader is written (AGENTS.md: inspect released annotations first), and
   `data/DRC_PROVENANCE.md` keeps its "not approved" gate. A request for the
   positions was drafted for the owner to send (kept outside the repo).
+- **Per-sequence baseline.** The full per-sequence run hit the 2 h background
+  limit on a shared CPU and wrote nothing; rerun on 1,500 evenly spread frames
+  (AP50 51.1, recall 89.2%, matching the full run's 50.6 / 88.7%). Recall at 0.15:
+  oblique US1–US3 78.9% (79 of 375 missed), downward-looking US4–US10 93.3% (62 of
+  930). All 288 mine-free frames raised a false alarm. Recorded in
+  `models/README.md`; AGENTS.md priority 1 now asks for a `--scale` score and
+  the camera-height caveat, and priority 3 reflects the DRC check.

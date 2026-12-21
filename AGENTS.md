@@ -37,9 +37,9 @@ ruff check backend scripts tests
 
 ## Priorities (updated 2026-12-21; `tasks/todo.md` holds the detailed plan and status)
 
-1. **Fine-tune on SULAND_v2 on a GPU** (owner): `scripts/train.py`, recipe in `docs/TRAINING.md`. Report `data-ood/val` per class *and* with `--class-agnostic`, against the generic RT-DETR baseline scored the same way (recorded in `tasks/todo.md`). Record the SHA-256 and failure cases in `models/README.md`.
+1. **Fine-tune on SULAND_v2 on a GPU** (owner): `scripts/train.py`, recipe in `docs/TRAINING.md`. Report `data-ood/val` per class *and* with `--class-agnostic`, against the generic RT-DETR baseline scored the same way (recorded in `models/README.md`), and also with `--scale 0.075` (~15 px objects). SULAND_v2 is handheld, ground-level footage with large objects, not survey-drone imagery, so its scores alone do not show survey-altitude performance; say so wherever they are reported. Record the SHA-256 and failure cases in `models/README.md`.
 2. **Validate EXIF georeferencing on real DJI frames**, ideally against surveyed points; the tests use synthetic EXIF/XMP only.
-3. **More training/evaluation data:** the DRC orthomosaic has no released object-level labels (`data/DRC_PROVENANCE.md`); for Baur et al. and others, inspect the released annotations before adding a loader to `scripts/prepare_labels.py`.
+3. **More training/evaluation data:** the DRC seeded-field release (also the Baur et al. 2026 benchmark) has no target positions; a request to the DRC is drafted (`data/DRC_PROVENANCE.md`). For other sources, inspect the released annotations before adding a loader to `scripts/prepare_labels.py`.
 4. **Release:** tag a version once the current branch is merged.
 
 Done, kept here so they are not redone: GeoTIFF ingest, canonical Apache-2.0 `LICENSE`, SULAND_v2 YOLO loader, confidence slider with hidden-pending counts and `p` next-pending, review selection by detection id, unlocated-hazard warnings and model SHA-256 in every export, background ingest jobs with tile progress and empty-tile skipping.
