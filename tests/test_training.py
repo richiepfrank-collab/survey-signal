@@ -233,3 +233,35 @@ def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     assert set(report["per_class"]) == {"Butterfly", "Starfish"}
     assert json.loads((tmp_path / "reports" / "ood.json").read_text())["split"].endswith(
         "data-ood/val")
+
+
+class _StubConfig:
+    def __init__(self):
+        self.id2label = {0: "starfish"}
+
+
+class _StubModel:
+    def __init__(self):
+        self.config, self.training = _StubConfig(), False
+
+    def eval(self):
+        return self
+
+    def train(self, mode=True):
+        self.training = mode
+
+
+def test_tile_override_applies_during_scoring_only(tmp_path, monkeypatch):
+    from backend import detector
+
+    seen = []
+    monkeypatch.setattr(detector, "detect_image",
+                        lambda path, conf: seen.append((detector.TILE, detector.OVERLAP)) or [])
+    records = [Record(tmp_path / "a.jpg", 10, 10, [])]
+    app_tiling = detector.TILE, detector.OVERLAP
+    evaluate.predict(records, None, _StubModel(), None, 0.05, tile=640, overlap=64)
+    assert seen == [(640, 64)]
+    assert (detector.TILE, detector.OVERLAP) == app_tiling
+    with pytest.raises(ValueError, match="overlap"):
+        evaluate.predict(records, None, _StubModel(), None, 0.05, tile=640, overlap=640)
+    assert (detector.TILE, detector.OVERLAP) == app_tiling

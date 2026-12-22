@@ -22,6 +22,11 @@ shrunken frame would simply be enlarged again. It is a stand-in for real aerial
 imagery, not a substitute: resampling a close-up is not the optics, blur and
 viewing angle of a camera at altitude. Report it as such.
 
+``--tile`` and ``--overlap`` change the detector's tile size for this run only
+(the app uses 1024 and 128), to measure whether tiling at the model's 640-pixel
+input size helps small objects. Mosaics from ``--scale`` stay 1024 pixels, so
+runs with different tiles score the same images.
+
 ``--class-agnostic`` scores every proposal against every object, whatever the
 labels. That is how the review app uses a detector (any proposal is shown to the
 analyst), and the only fair way to score a model not trained on the dataset's
@@ -231,12 +236,19 @@ def summarize(records: list[Record], predictions: list[list[Prediction]],
 
 
 def predict(records: list[Record], processor, model, torch, min_conf: float,
-            progress_every: int = 0) -> list[list[Prediction]]:
-    """Run the app's own tiled detector over each image."""
+            progress_every: int = 0, tile: int | None = None,
+            overlap: int | None = None) -> list[list[Prediction]]:
+    """Run the app's own tiled detector over each image, optionally with other tiling."""
     from backend import detector
 
     label2id = {str(v): int(k) for k, v in model.config.id2label.items()}
     previous, was_training = detector._model, model.training
+    tiling = detector.TILE, detector.OVERLAP
+    detector.TILE = tile or detector.TILE
+    detector.OVERLAP = detector.OVERLAP if overlap is None else overlap
+    if not 0 <= detector.OVERLAP < detector.TILE:
+        detector.TILE, detector.OVERLAP = tiling
+        raise ValueError("overlap must be at least 0 and smaller than the tile")
     detector._model = (processor, model.eval(), torch)
     started, out = time.time(), []
     try:
@@ -248,6 +260,7 @@ def predict(records: list[Record], processor, model, torch, min_conf: float,
                 print(f"  evaluated {i}/{len(records)} images ({rate:.1f}/s)", flush=True)
     finally:
         detector._model = previous
+        detector.TILE, detector.OVERLAP = tiling
         model.train(was_training)
     return out
 
@@ -299,6 +312,10 @@ def main(argv: list[str] | None = None) -> dict:
                         help="evaluate N images spaced evenly across the split")
     parser.add_argument("--scale", type=float,
                         help="simulate a higher flight: shrink frames by this factor into mosaics")
+    parser.add_argument("--tile", type=int,
+                        help=f"detector tile size for this run (app: {detector.TILE})")
+    parser.add_argument("--overlap", type=int,
+                        help=f"detector tile overlap for this run (app: {detector.OVERLAP})")
     parser.add_argument("--class-agnostic", action="store_true",
                         help="ignore labels: any proposal may match any object (see above)")
     parser.add_argument("--device", default=None, help="cuda, cpu, ... (default: cuda if present)")
@@ -327,13 +344,15 @@ def main(argv: list[str] | None = None) -> dict:
         print(f"Evaluating {args.model} on {split_dir} ({device}): "
               f"{describe(records, dataset_names or names)}")
         predictions = predict(records, processor, model, torch, min(args.min_conf, args.conf),
-                              progress_every=200)
+                              progress_every=200, tile=args.tile, overlap=args.overlap)
     if args.class_agnostic:
         records, predictions = class_agnostic(records, predictions)
         names = AGNOSTIC_NAMES
     report = summarize(records, predictions, names, args.conf, args.match_iou)
     report.update({"model": str(args.model), "split": str(split_dir), "images": len(records),
                    "sample": args.sample, "scale": args.scale,
+                   "tile": args.tile or detector.TILE,
+                   "overlap": detector.OVERLAP if args.overlap is None else args.overlap,
                    "class_agnostic": args.class_agnostic,
                    "min_confidence_for_ap": min(args.min_conf, args.conf)})
     print(format_report(report))
