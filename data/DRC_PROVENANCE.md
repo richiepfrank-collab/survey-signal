@@ -35,4 +35,5 @@ releases target positions or labels. Baur et al. 2026 (Remote Sensing 18(13),
 2182, [10.3390/rs18132182](https://doi.org/10.3390/rs18132182)) analyses the
 same release and points to the same record. The item count differs between
 sources (143 in the paper, 150 in record 8323244). The gate above still holds;
-a request for the positions has been drafted for the DRC.
+the owner sent a request for the positions to the paper's corresponding author on
+2026-12-22. No reply yet.

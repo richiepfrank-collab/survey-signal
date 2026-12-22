@@ -483,7 +483,9 @@ a clearly visible 164 px starfish and two ~60 px distant butterflies).
   session type, and pushing the tag was cut off every time. A local tag exists.
   The owner pushes the tag.
 - **DRC request** saved as a Gmail draft. The recipient is left blank because the
-  corresponding author's address is not on the paper page.
+  corresponding author's address is not on the paper page. The owner found the
+  address and sent the request on 2026-12-22. Awaiting a reply; if positions arrive,
+  inspect their format and terms before writing any loader.
 - **`evaluate.py --tile/--overlap`** changes the detector tiling for one run and
   restores it. Tested; `--scale` mosaics stay 1024 px so both tilings score the
   same images.
