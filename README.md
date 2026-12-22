@@ -32,7 +32,7 @@ pip install -e .
 MINEMARK_MODEL=/absolute/path/to/local-model-directory minemark serve
 ```
 
-Upload GPS-tagged drone JPEGs or PNGs, review detections on the map (keys: **y** confirm / **n** reject / **u** unsure), then export GeoJSON, KML, or an HTML survey report. GeoTIFF orthomosaics are also supported after `pip install -e ".[geotiff]"`.
+Upload GPS-tagged drone JPEGs or PNGs, review detections on the map (keys: **y** confirm / **n** reject / **u** unsure / **p** next pending; the header counts every candidate and says how many pending ones the confidence slider is hiding), then export GeoJSON, KML, or an HTML survey report. Detection runs in the background with a per-image progress bar, so you can keep reviewing while a large orthomosaic is processed; tiles outside the orthomosaic's valid area are skipped. GeoTIFF orthomosaics are also supported after `pip install -e ".[geotiff]"`.
 
 Survey Signal will not download a model at runtime. Stage approved detector weights locally, then start it with `MINEMARK_MODEL=models/rtdetr-r18vd minemark serve`. This preserves the offline operating model and makes the exact model used in a survey traceable. The development baseline is Apache-2.0 RT-DETR-R18, a generic COCO proposal model—not an ordnance detector. See [models/README.md](models/README.md).
 
@@ -65,7 +65,9 @@ take-off point, so sloping ground still shifts markers.
 **Sessions and audit trail.** Imagery, detections, and review decisions are stored in
 `minemark_session/session.sqlite3` and survive a restart. Every confirm/reject/unsure is
 appended to a review log with the analyst name entered in the header and a UTC timestamp
-(`GET /api/audit`). Use `MINEMARK_SESSION=/path/to/survey-042` to keep surveys separate; back
+(`GET /api/audit`). Each image also records the SHA-256 of the model weights that
+processed it, and every export names it, so a survey can be traced to the exact model
+listed in [models/README.md](models/README.md). Use `MINEMARK_SESSION=/path/to/survey-042` to keep surveys separate; back
 up or archive that directory to preserve a survey.
 
 **Offline review.** Leaflet is vendored in `frontend/vendor/leaflet/`, and the map backdrop is

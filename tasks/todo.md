@@ -231,3 +231,247 @@ untrustworthy, without touching the detector or the disclaimer.
 - Not verified: anything on SULAND_v2 itself or on a GPU. The archive layout is
   taken from the dataset card; the pretrained checkpoint, `--amp`, real training
   time, and achievable accuracy are all untested here.
+
+## Project evaluation and next-steps plan — 2026-12-20, pending owner approval
+
+Baseline: `main` at 3e7205e, CI green, `pytest -q` 25 passed and
+`ruff check backend scripts tests` clean in a fresh Python 3.13 venv. The repo is
+public; no release tag exists.
+
+### Findings
+
+- **Review can record a decision against the wrong candidate.** The frontend keeps
+  the selected candidate as an index into the filtered list. Every `refresh()`
+  rebuilds that list but keeps the index and the old crop. *Corrected on
+  2026-12-21 after reproduction:* the slider alone cannot shift the list (it is
+  sorted by confidence, so filtering only removes items from the end). Instead it
+  leaves a hidden candidate on screen while `y`/`n`/`u` fail silently. A wrong-
+  candidate decision needs new detections in the session (for example from another
+  tab) followed by a refresh; a browser test reproduced exactly that.
+- **Confirmed candidates without a position vanish from GeoJSON/KML.** Detections
+  from images with no GPS/CRS are skipped silently by `to_geojson`/`to_kml`; only
+  the HTML report mentions it. A confirmed hazard must never drop out of an export
+  unannounced.
+- **Slider hides work.** Counts and navigation cover only candidates above the
+  threshold, so pending candidates below it are invisible during review.
+- **Model provenance is a path, not an identity.** Images and the report record
+  `MINEMARK_MODEL` as a string; no checksum or training-run reference is stored.
+- **Large orthomosaics are slow and give no feedback.** One synchronous upload
+  request runs every tile (~400 tiles for the 312 MP DRC field), including
+  fully transparent no-data tiles, with no progress indication.
+- **The fine-tuned model has never been trained.** The SULAND_v2 pipeline is unit-
+  tested on synthetic data only; `models/README.md` still says "not yet trained".
+- **Docs are stale.** `AGENTS.md` priorities still list a LICENSE stub (the file
+  is already full Apache-2.0 text) and label converters that SULAND_v2 (YOLO
+  format) no longer needs; `docs/codex-log.md` repeats the 2026-07-18 migration
+  entry; `tasks/lessons.md` does not exist yet.
+
+### Plan
+
+- [x] **1. Key the review selection by detection id** and re-select (or clear)
+  after every refresh, so a decision can only apply to the candidate on screen.
+  Add a headless-browser regression test that moves the slider and then confirms.
+- [x] **2. Make missing positions loud in exports:** add the count and ids of
+  confirmed/unsure candidates without coordinates to the GeoJSON `properties` and
+  the KML description; warn in the UI before export. Unit-test both.
+- [x] **3. Show hidden work:** display "N pending below threshold" and add a
+  "next pending" key so the queue can be worked to zero.
+- [x] **4. Record model identity:** store the model's `model.safetensors` SHA-256
+  (and `training_run.json` if present) per image and print it in every export.
+- [ ] **5. Run the SULAND_v2 fine-tune (owner, GPU).** First a smoke run
+  (`--limit 200 --epochs 1`) to confirm the archive layout and `--amp`, then the
+  full run; record the `data-ood/val` result, SHA-256, and worst-image failure
+  cases in `models/README.md`. Quote only the other-site numbers.
+- [x] **6. Large-ortho ingest:** skip tiles whose GeoTIFF mask is empty, and move
+  detection to a background job with a progress endpoint polled by the UI.
+- [ ] **7. Validate georeferencing on real DJI frames** (with surveyed points if
+  available); until then keep "not verified" in the README.
+- [ ] **8. Housekeeping (release tag left):** ~~refresh `AGENTS.md` priorities~~ (done 2026-12-21), ~~dedupe
+  the codex log~~ (done 2026-12-21), ~~create `tasks/lessons.md`~~ (done 2026-12-21), then tag a release
+  once 1–4 land.
+
+Order rationale: 1–2 are safety defects in the human-review path and are small;
+5 is the largest open value but is owner/GPU-gated and can run in parallel.
+
+### 2026-12-21 — review of items 1 and 2 (approved by owner)
+
+- `frontend/index.html`: selection is `selectedId`, never a list index. After each
+  refresh the panel re-selects that id or, if the threshold hides it, clears and
+  says so; `mark()` records against the id captured before the request and updates
+  state by id. Marker clicks look up by id.
+- `backend/exports.py`: `unlocated()` lists exported-status candidates with no
+  coordinates. GeoJSON carries `properties.unlocated_candidates` (always present)
+  and a `warning` when non-empty; the KML description and HTML report carry the
+  same warning. They stay out of the features (KML cannot hold them, and null
+  geometries confuse common GIS tools); the UI header warns before export.
+- Verification: `tests/test_review_ui.py` (headless Chromium) failed on the old
+  frontend (the 0.95 candidate was confirmed while the 0.90 one was on screen; a
+  hidden candidate stayed in the panel) and passes now. `pytest -q` 30 passed,
+  `ruff` clean. CI now installs Playwright + Chromium so the browser tests run
+  there instead of being skipped. The header warning was checked by hand.
+
+### 2026-12-21 — review of items 3 and 4 (approved by owner)
+
+- `frontend/index.html`: status counts now cover every candidate; an amber note says
+  how many pending candidates the slider hides. `p` / "Next pending" jumps to the
+  next visible pending candidate (wrapping) and says when only hidden ones remain.
+- `backend/detector.py`: `model_identity()` hashes `model.safetensors` (or
+  `pytorch_model.bin`) once per process; the hash matches `training_run.json` and
+  `models/README.md`. `training_run.json` itself is not stored, since the weights
+  hash already links to it.
+- `backend/store.py`: schema v2 adds `images.model_sha256`; v1 sessions are migrated
+  in place and their older images keep NULL ("not recorded" in the report).
+- Exports: each GeoJSON feature and KML placemark carries `model_sha256`; the GeoJSON
+  collection lists `models`, the KML description names them, the report's Model row
+  shows path and hash. `/api/config` returns the hash.
+- Verification: `pytest -q` 34 passed (new: browser test for counts/`p`, hash,
+  v1→v2 migration, export/API checksum), `ruff` clean, header layout checked in a
+  screenshot. Not verified: hashing the real RT-DETR weights (not staged in this
+  environment; Hugging Face is unreachable here).
+
+### 2026-12-21 — real-model and dataset checks (Hugging Face access granted)
+
+The owner approved a personal `survey-signal` cloud environment that adds
+`huggingface.co` and its download hosts (`us.aws.cdn.hf.co` is where weights
+redirect). Nothing was committed from these downloads.
+
+- **Staged weights match the record.** `scripts/stage_model.py` staged
+  `PekingU/rtdetr_r18vd`; `model.safetensors` SHA-256 is
+  `fe87a5a30f5daf298d10794c7682a63b6107986f97d6a770ba948d89e4340093`, as in
+  `models/README.md`.
+- **Real-model end-to-end through the API.** A GPS-tagged street photo
+  (Hugging Face documentation image, 612 × 415) went through upload → RT-DETR →
+  confirm → crop → GeoJSON/KML/report: 11 COCO proposals (cars), one confirmed
+  feature exported, and the real weights hash on the image, the feature, the
+  collection `models`, the KML, and the report. The upload took 43.6 s on CPU,
+  mostly one-off model loading (not separately timed).
+- **SULAND_v2 annotations match the training code.** The 7 MB annotation archive
+  has the `data-iid/{train,val,test}` + `data-ood/val` layout `train.py` expects;
+  `read_class_names` reads `{0: butterfly, 1: starfish}` from `ITA.yaml`/`USA.yaml`.
+  Every label line has 5 in-range values. Images/boxes: train 22,756/6,711,
+  val 2,836/804, test 3,743/1,056, ood val 4,436/3,856 — 33,771 images and 12,427
+  boxes (the card says 12,433). 73% of training images are negatives.
+- Still not verified: training or evaluation on real SULAND images (16.7 GB
+  archive; no GPU here). The repo also has a separate `ood.zip` (2.75 GB) that
+  would allow a CPU baseline score of the generic model on the held-out site.
+
+## Item 6 — orthomosaic ingest with progress (owner asked to start, 2026-12-21)
+
+Goal: a 300 MP orthomosaic must not block the browser in one silent request, and
+tiles with no image data must not be sent to the model.
+
+- [x] **Skip empty tiles.** `TileReader.has_data(x, y, w, h)`; GeoTIFFs answer from
+  `dataset_mask` for the window (no-data or alpha = 0 everywhere → skip), other
+  formats always have data. `detector.detect_image(..., progress=None)` reports
+  `(done, total, skipped)` after each tile; `evaluate.py` is unaffected.
+- [x] **Jobs in the store (schema v3).** `jobs` table: id (= image id), file,
+  sha256, status `queued → running → done | failed`, tiles_total/done/skipped,
+  error, timestamps. No in-memory state: a restart re-queues `running` jobs, which
+  is safe because an image and its detections are written in one transaction
+  only when the job finishes.
+- [x] **One background worker thread** runs jobs oldest first (CPU-bound; one at a
+  time). Progress writes are throttled to one every 0.5 s.
+- [x] **API.** `POST /api/upload` validates every filename and the model first
+  (415/503 as now, before anything is saved), stores the files, queues one job
+  each, and returns `202 {"jobs": [...]}`. `GET /api/jobs` lists jobs. Georef or
+  detection errors mark the job `failed` with the message.
+- [x] **UI.** Upload returns at once, so review can continue. The panel shows a
+  progress bar per queued/running job ("37/416 tiles, 120 empty skipped") and the
+  error for failed ones; polling runs only while jobs are active, and detections
+  refresh as each job finishes. A reload picks up running jobs.
+- [x] **Tests.** Store job lifecycle + restart re-queue + v2→v3 migration;
+  empty-tile skipping with a stand-in model (counts model calls); API async upload,
+  failure path; browser test that a held job shows progress and its candidates
+  appear when it finishes. Existing upload tests wait for their job.
+
+### 2026-12-21 — review of item 6
+
+- Implemented as planned: `TileReader.has_data` + `detect_image(progress=...)`
+  (loop refactored so progress is reported in one place), schema v3 `jobs` table,
+  one worker thread, `202` upload + `GET /api/jobs`, per-job progress bars that poll
+  only while jobs are active. The upload handler is now synchronous (`def`):
+  detection used to run inside the `async` handler and blocked every other
+  request for its whole duration.
+- A whole batch is now validated before any file is saved (previously an
+  unsupported file mid-batch left the earlier ones processed but unreported).
+- Verification: `pytest -q` 41 passed, `ruff` clean. New tests: job order and
+  restart re-queue, empty tiles never reach the model (counted calls), failed job
+  reports its error and stores nothing, mixed batch rejected before saving, and a
+  browser test that holds a job mid-way to check the progress bar, then sees its
+  candidate arrive. Real model: a 4096 × 4096 GeoTIFF holding one SULAND frame
+  ran as a job with live progress; 17 of 25 tiles were skipped as empty, 7
+  proposals stored with the real weights hash. Failed-job display checked in a
+  screenshot.
+- Not verified: speed on the 312 MP DRC orthomosaic (not downloadable here).
+  Skipping helps only where the raster has a mask or alpha band.
+
+### 2026-12-21 — generic baseline on the held-out site (owner approved)
+
+`ood.zip` (2.75 GB) is a 2023 v1-era layout (`USA.yolo/val/...`) with the original
+labels; its 4,436 images were paired one-to-one with the corrected v2 labels from
+the annotation archive. `scripts/evaluate.py` gained `--class-agnostic` (COCO ids
+are meaningless here; the app shows every proposal) and `--sample` (evenly spaced
+across sequences); both unit-tested. Full-split CPU run, recorded in
+`models/README.md`: AP50 50.6, AP50-95 30.9; at confidence 0.15 recall 88.7%
+(434 missed), precision 7.0%, 849/850 mine-free frames with a false alarm. Worst
+misses are in US2, oblique near-ground footage (inspected: frame US2/00095 misses
+a clearly visible 164 px starfish and two ~60 px distant butterflies).
+
+### 2026-12-21 — layout, environment setup, per-sequence scoring (owner: "do all")
+
+- **Review layout.** The main area had a fixed `calc(100vh - 62px)` height, but
+  the header wraps to two or three rows below ~1600 px, so the map bottom and its
+  scale bar were off-screen (map ended at 737 px / 785 px in a 700 px window at
+  1400 / 900 px wide). The page is now a flex column; the crop image is hidden
+  until a candidate is selected instead of showing a broken-image icon. Browser
+  test at both widths failed before and passes now; screenshots checked.
+- **Cloud environment setup script** (owner approved, saved on the personal
+  `survey-signal` environment with `CHROMIUM_PATH=/opt/pw-browsers/chromium`):
+  installs `.[dev,geotiff]` + `playwright` and stages RT-DETR-R18 if missing.
+  Both branches ran here from the checkout's parent directory (install 2 min 47 s;
+  staging 11 s, checksum matches); `pytest -q` then passed (44) on the system
+  Python. Without `CHROMIUM_PATH` the browser tests error, because the
+  preinstalled Chromium is older than the pip Playwright expects. Unproven until a
+  fresh session starts on that environment.
+- **No straight-down drone subset exists in the SULAND_v2 held-out site.**
+  Inspected three frames from each of the 10 USA sequences: all are close-range
+  handheld/ground-level footage (a shadow of the operator in US6, a shoe in US10);
+  US1–US3 are oblique with the horizon in view, US4–US10 point roughly downward
+  from about walking height. Objects are large: median box 13.5% of the frame
+  (Italy training site: 6.6%, ~125 px), whereas a PFM-1 seen from a survey drone
+  at typical altitude would be roughly 10–20 px. So SULAND scores, before or after
+  fine-tuning, say little about detection in survey-altitude drone imagery.
+  `evaluate.py` now reports operating-point results per sequence instead, so the
+  oblique and downward-looking sequences can be read separately.
+
+### 2026-12-21 — simulated altitude, DRC ground truth, request draft (owner: "do all")
+
+- **`evaluate.py --scale`.** Shrinks each held-out frame by the given factor
+  (LANCZOS) and packs the results per sequence into TILE-sized mosaics, so objects
+  reach the app's tiled detector at survey-altitude pixel sizes. A stand-in only:
+  resampling a handheld photo is not real aerial optics (no change in viewing
+  angle, blur or atmosphere). Unit test covers packing and box shifting; ruff and
+  `tests/test_training.py` pass. Generic baseline, class-agnostic, confidence
+  0.15: recall 88.7% at full size, 67.8% at 0.146 (29.9 px median object), 36.2%
+  at 0.075 (15.4 px). US2 is worst at every scale. Precision and AP are not
+  comparable across scales (mosaics shrink clutter too); recorded with caveats in
+  `models/README.md`.
+- **Finding, not fixed yet:** the RT-DETR processor resizes every 1024 px tile
+  to 640 × 640, so a 15 px object reaches the model at ~9 px, and partial edge
+  tiles are stretched. Fix candidates: 640 px tiles, or keep the aspect ratio and
+  pad. Needs a measured comparison before changing the detector.
+- **Baur et al. 2026 benchmark = DRC Zenodo record 19100554** (same data; the
+  paper's Data Availability names that record and the de-mine.com web map).
+  Neither 19100554 (27 files: orthomosaics, LiDAR, SAR, EMI, one metal-detector
+  spreadsheet) nor the 2023 orthomosaic record 8323244 releases target positions
+  or object labels. Item count differs: 143 in the paper, 150 in record 8323244.
+  So no loader is written (AGENTS.md: inspect released annotations first), and
+  `data/DRC_PROVENANCE.md` keeps its "not approved" gate. A request for the
+  positions was drafted for the owner to send (kept outside the repo).
+- **Per-sequence baseline.** The full per-sequence run hit the 2 h background
+  limit on a shared CPU and wrote nothing; rerun on 1,500 evenly spread frames
+  (AP50 51.1, recall 89.2%, matching the full run's 50.6 / 88.7%). Recall at 0.15:
+  oblique US1–US3 78.9% (79 of 375 missed), downward-looking US4–US10 93.3% (62 of
+  930). All 288 mine-free frames raised a false alarm. Recorded in
+  `models/README.md`; AGENTS.md priority 1 now asks for a `--scale` score and
+  the camera-height caveat, and priority 3 reflects the DRC check.

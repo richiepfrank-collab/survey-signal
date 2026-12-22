@@ -119,6 +119,61 @@ def test_loose_boxes_lower_strict_ap_only():
     assert report["per_class"]["a"]["ap50_95"] == pytest.approx(0.7)  # passes 0.50 .. 0.80
 
 
+def test_shrunken_frames_are_packed_per_sequence_with_boxes_moved(tmp_path):
+    from PIL import Image
+
+    records = []
+    for seq, n in (("s1", 5), ("s2", 1)):
+        (tmp_path / seq).mkdir()
+        for i in range(n):
+            path = tmp_path / seq / f"{i}.png"
+            Image.new("RGB", (100, 80), (i * 40, 0, 0)).save(path)
+            records.append(Record(path, 100, 80, [(0, 20.0, 20.0, 60.0, 40.0)]))
+    mosaics = evaluate.shrink_to_mosaics(records, 0.5, tmp_path / "out", size=100)
+    # 50 x 40 cells: 2 columns x 2 rows per mosaic -> s1 needs 2 mosaics, s2 one.
+    assert [(m.image.parent.name, m.width, m.height, len(m.boxes)) for m in mosaics] == [
+        ("s1", 100, 80, 4), ("s1", 100, 40, 1), ("s2", 100, 40, 1)]
+    assert mosaics[0].boxes[3] == (0, 60.0, 50.0, 80.0, 60.0)  # 4th frame: bottom-right cell
+    with Image.open(mosaics[0].image) as image:
+        assert image.getpixel((75, 60))[0] == 120  # the 4th frame's colour, shrunk into place
+
+
+def test_operating_point_is_also_reported_per_sequence():
+    records = [Record(Path("s1/a.jpg"), 100, 100, [(0, 10.0, 10.0, 30.0, 30.0)]),
+               Record(Path("s1/b.jpg"), 100, 100, []),
+               Record(Path("s2/c.jpg"), 100, 100, [(0, 50.0, 50.0, 70.0, 70.0)])]
+    predictions = [[(0, 0.9, 10, 10, 30, 30), (0, 0.5, 60, 60, 80, 80)],
+                   [(0, 0.4, 1, 1, 5, 5)],
+                   [(0, 0.05, 50, 50, 70, 70)]]  # below the operating threshold: a miss
+    report = evaluate.summarize(records, predictions, {0: "a"}, conf=0.15)
+    s1, s2 = report["per_sequence"]["s1"], report["per_sequence"]["s2"]
+    assert (s1["objects"], s1["missed"], s1["recall"]) == (1, 0, 1.0)
+    assert s1["precision"] == pytest.approx(1 / 3) and s1["proposals_per_image"] == 1.5
+    assert (s1["negative_images"], s1["negative_images_with_false_alarm"]) == (1, 1)
+    assert (s2["missed"], s2["recall"], s2["precision"]) == (1, 0.0, None)
+    assert "s2" in evaluate.format_report(report)
+
+
+def test_class_agnostic_scoring_ignores_labels():
+    # COCO-style ids that mean nothing for this dataset, in the right places.
+    predictions = [[(57, 0.9, 10, 10, 30, 30), (3, 0.8, 60, 60, 80, 80)],
+                   [(0, 0.7, 20, 20, 40, 40)], []]
+    by_class = evaluate.summarize(_records(), predictions, {0: "a", 1: "b"}, conf=0.15)
+    assert by_class["recall"] == 0.0  # only the id-0 box lands, on a class-1 object
+    records, preds = evaluate.class_agnostic(_records(), predictions)
+    report = evaluate.summarize(records, preds, evaluate.AGNOSTIC_NAMES, conf=0.15)
+    assert list(report["per_class"]) == ["any object"]
+    assert report["recall"] == 1.0 and report["map50"] == pytest.approx(1.0)
+
+
+def test_evenly_spaced_sample_spans_the_split():
+    records = [Record(Path(f"{i:03}.jpg"), 1, 1, []) for i in range(100)]
+    picked = [r.image.name for r in evaluate.evenly_spaced(records, 4)]
+    assert picked == ["000.jpg", "025.jpg", "050.jpg", "075.jpg"]
+    assert evaluate.evenly_spaced(records, None) is records
+    assert evaluate.evenly_spaced(records, 500) is records
+
+
 def test_training_refuses_the_held_out_site():
     import train
 
@@ -178,3 +233,35 @@ def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     assert set(report["per_class"]) == {"Butterfly", "Starfish"}
     assert json.loads((tmp_path / "reports" / "ood.json").read_text())["split"].endswith(
         "data-ood/val")
+
+
+class _StubConfig:
+    def __init__(self):
+        self.id2label = {0: "starfish"}
+
+
+class _StubModel:
+    def __init__(self):
+        self.config, self.training = _StubConfig(), False
+
+    def eval(self):
+        return self
+
+    def train(self, mode=True):
+        self.training = mode
+
+
+def test_tile_override_applies_during_scoring_only(tmp_path, monkeypatch):
+    from backend import detector
+
+    seen = []
+    monkeypatch.setattr(detector, "detect_image",
+                        lambda path, conf: seen.append((detector.TILE, detector.OVERLAP)) or [])
+    records = [Record(tmp_path / "a.jpg", 10, 10, [])]
+    app_tiling = detector.TILE, detector.OVERLAP
+    evaluate.predict(records, None, _StubModel(), None, 0.05, tile=640, overlap=64)
+    assert seen == [(640, 64)]
+    assert (detector.TILE, detector.OVERLAP) == app_tiling
+    with pytest.raises(ValueError, match="overlap"):
+        evaluate.predict(records, None, _StubModel(), None, 0.05, tile=640, overlap=640)
+    assert (detector.TILE, detector.OVERLAP) == app_tiling

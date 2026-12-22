@@ -30,6 +30,81 @@ Then run Survey Signal offline:
 MINEMARK_MODEL=models/rtdetr-r18vd minemark serve
 ```
 
+## Baseline on the held-out site
+
+The generic checkpoint above, scored on SULAND_v2 `data-ood/val` (USA site, all
+4,436 frames, 3,856 objects) on 2026-12-21 with the app's own tiled detector:
+
+```bash
+python scripts/evaluate.py --model models/rtdetr-r18vd --data datasets/SULAND_v2 \
+    --split data-ood/val --class-agnostic --device cpu
+```
+
+Scored **class-agnostic**: any proposal may match any mine, because COCO class ids
+mean nothing for this dataset and the review app shows every proposal to the
+analyst whatever its label. This is the "before" number for a fine-tuned model
+scored the same way.
+
+| Metric | Value |
+|---|---|
+| AP50 / AP50-95 | 50.6 / 30.9 |
+| At the app's default confidence 0.15: recall | 88.7% (3,422 found, 434 missed, in 393 frames) |
+| At 0.15: precision | 7.0% (45,721 non-mine proposals, about 10 per frame) |
+| Mine-free frames with at least one proposal | 849 of 850 |
+
+Reading: the generic model already puts a box on most surface mines, but buries
+them in clutter, so an analyst would review ~13 false proposals per real one. The
+missed objects concentrate in sequence US2 (39 of the 50 worst frames), which is
+oblique, near-ground footage with small distant objects (the median object is
+~205 px; the smallest tenth under ~82 px). That is not the nadir drone view the
+app is built for, and a missed object there is still a miss.
+
+By camera angle (1,500 frames spread evenly across the ten sequences, rerun on
+2026-12-21 with `--sample 1500`; AP50 51.1 and recall 89.2% overall, close to the
+full run above):
+
+| Sequences | Frames | Objects | Recall at 0.15 | Missed | Precision |
+|---|---|---|---|---|---|
+| US1–US3, oblique, horizon in view | 324 | 375 | 78.9% | 79 | 6–9% |
+| US4–US10, camera pointing down from walking height | 1,176 | 930 | 93.3% | 62 | 5–12% |
+
+Every one of the 288 mine-free frames in the subset raised a false alarm. The
+downward-looking sequences are closer to a survey view, but the objects there
+are still far larger than from a drone; see the next section.
+
+### Simulated survey altitude (a stand-in, not a field result)
+
+The held-out objects are large (median ~205 px) because the footage is handheld,
+whereas a surface mine seen from a survey drone covers roughly 10–30 px. To see
+how the generic model copes with small objects, `--scale` shrinks every frame
+and packs the results per sequence into 1024 px mosaics before running the
+app's tiled detector (2026-12-21, class-agnostic, confidence 0.15):
+
+```bash
+python scripts/evaluate.py --model models/rtdetr-r18vd --data datasets/SULAND_v2 \
+    --split data-ood/val --class-agnostic --device cpu --scale 0.075   # and 0.146
+```
+
+| Scale | Median object | Mosaics | Recall at 0.15 | Missed (of 3,856) | Worst sequence |
+|---|---|---|---|---|---|
+| 1 (above) | ~205 px | 4,436 frames | 88.7% | 434 | US2 |
+| 0.146 | 29.9 px | 375 | 67.8% | 1,241 | US2 (29.8%) |
+| 0.075 | 15.4 px | 76 | 36.2% | 2,459 | US2 (12.3%) |
+
+Reading: at the ~15 px a mine has from survey altitude, the generic model finds
+about one in three objects. Recall is the number to compare across rows.
+Precision and AP are not comparable with the full-size run (scaled runs: AP50
+69.0 at 0.146 and 46.7 at 0.075; precision 75.8% and 87.8%), because packing
+frames into mosaics shrinks the background clutter too and leaves almost no
+mine-free images (13 and 1). Also note that the RT-DETR processor resizes each
+1024 px tile to 640 px, so a 15 px object reaches the model at about 9 px; tiling
+at the model's input size may help and needs its own measurement.
+
+Limits: resampling a handheld photo is not aerial imagery. It keeps the
+handheld viewing angle and lighting and has no motion blur, haze or real lens
+softness. Real flights will likely do worse than these rows, which measure only
+what small size costs. Confirm with real survey flights that have surveyed target positions.
+
 ## Fine-tuned model
 
 Produced by `scripts/train.py` (see [docs/TRAINING.md](../docs/TRAINING.md)). Fill this in

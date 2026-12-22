@@ -1,4 +1,4 @@
-"""SQLite-backed session store: imagery, detections, and an append-only review log.
+"""SQLite-backed session store: imagery, detections, ingest jobs, and an append-only review log.
 
 One file per session directory. Review decisions are written before the API
 responds, so a restart or crash loses nothing, and every status change is kept
@@ -12,8 +12,9 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3
 STATUSES = ("pending", "confirmed", "rejected", "unsure")
+JOB_STATUSES = ("queued", "running", "done", "failed")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS images (
@@ -21,6 +22,7 @@ CREATE TABLE IF NOT EXISTS images (
     file TEXT NOT NULL,
     sha256 TEXT NOT NULL,
     model TEXT,
+    model_sha256 TEXT,  -- SHA-256 of the model weights that produced the detections
     uploaded_utc TEXT NOT NULL,
     n_detections INTEGER NOT NULL,
     lat REAL, lon REAL, gsd_m REAL,
@@ -50,6 +52,18 @@ CREATE TABLE IF NOT EXISTS review_log (
     at_utc TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS detections_image ON detections(image_id);
+CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,      -- becomes the image id when the job finishes
+    file TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    status TEXT NOT NULL,     -- queued, running, done, failed
+    tiles_total INTEGER,
+    tiles_done INTEGER NOT NULL DEFAULT 0,
+    tiles_skipped INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    created_utc TEXT NOT NULL,
+    updated_utc TEXT NOT NULL
+);
 """
 
 _DETECTION_COLUMNS = ("id", "image_id", "image", "x1", "y1", "x2", "y2", "conf", "label",
@@ -70,6 +84,8 @@ class Store:
                 raise RuntimeError(
                     f"{self.path} was written by a newer Survey Signal (schema {found})."
                 )
+            if found == 1:  # v1 sessions predate model checksums; their images keep NULL
+                conn.execute("ALTER TABLE images ADD COLUMN model_sha256 TEXT")
             conn.executescript(_SCHEMA)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
@@ -84,9 +100,11 @@ class Store:
         """Record one processed image and its proposals in a single transaction."""
         with closing(self._connect()) as conn, conn:
             conn.execute(
-                "INSERT INTO images (id, file, sha256, model, uploaded_utc, n_detections, lat, "
-                "lon, gsd_m, geo, bounds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (image["id"], image["file"], image["sha256"], image.get("model"), _now(),
+                "INSERT INTO images (id, file, sha256, model, model_sha256, uploaded_utc, "
+                "n_detections, lat, lon, gsd_m, geo, bounds) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (image["id"], image["file"], image["sha256"], image.get("model"),
+                 image.get("model_sha256"), _now(),
                  len(detections), image.get("lat"), image.get("lon"), image.get("gsd_m"),
                  json.dumps(image.get("geo")), json.dumps(image.get("bounds"))),
             )
@@ -120,6 +138,55 @@ class Store:
                 "VALUES (?, ?, ?, ?, ?)", (detection_id, row["status"], status, analyst, now),
             )
         return self.detection(detection_id)
+
+    # --- ingest jobs ---------------------------------------------------------
+    def add_job(self, job_id: str, file: str, sha256: str) -> dict:
+        now = _now()
+        with closing(self._connect()) as conn, conn:
+            conn.execute("INSERT INTO jobs (id, file, sha256, status, created_utc, updated_utc) "
+                         "VALUES (?, ?, ?, 'queued', ?, ?)", (job_id, file, sha256, now, now))
+        return self.job(job_id)
+
+    def claim_next_job(self) -> dict | None:
+        """Mark the oldest queued job running and return it, or None if the queue is empty."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT id FROM jobs WHERE status = 'queued' "
+                               "ORDER BY created_utc, rowid LIMIT 1").fetchone()
+            if row is None:
+                return None
+            conn.execute("UPDATE jobs SET status = 'running', updated_utc = ? WHERE id = ?",
+                         (_now(), row["id"]))
+        return self.job(row["id"])
+
+    def job_progress(self, job_id: str, done: int, total: int, skipped: int) -> None:
+        with closing(self._connect()) as conn, conn:
+            conn.execute("UPDATE jobs SET tiles_done = ?, tiles_total = ?, tiles_skipped = ?, "
+                         "updated_utc = ? WHERE id = ?", (done, total, skipped, _now(), job_id))
+
+    def finish_job(self, job_id: str, status: str, error: str | None = None) -> None:
+        if status not in ("done", "failed"):
+            raise ValueError(f"bad final job status: {status}")
+        with closing(self._connect()) as conn, conn:
+            conn.execute("UPDATE jobs SET status = ?, error = ?, updated_utc = ? WHERE id = ?",
+                         (status, error, _now(), job_id))
+
+    def requeue_interrupted_jobs(self) -> int:
+        """After a restart, run again any job that was running: nothing of it was stored."""
+        with closing(self._connect()) as conn, conn:
+            return conn.execute(
+                "UPDATE jobs SET status = 'queued', tiles_done = 0, tiles_skipped = 0, "
+                "updated_utc = ? WHERE status = 'running'", (_now(),)).rowcount
+
+    def job(self, job_id: str) -> dict | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        return dict(row) if row else None
+
+    def jobs(self) -> list[dict]:
+        with closing(self._connect()) as conn:
+            rows = conn.execute("SELECT * FROM jobs ORDER BY created_utc, rowid").fetchall()
+        return [dict(r) for r in rows]
 
     # --- reads ---------------------------------------------------------------
     @staticmethod

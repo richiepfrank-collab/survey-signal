@@ -33,6 +33,10 @@ class TileReader(AbstractContextManager):
     def read_rgb(self, x: int, y: int, width: int, height: int) -> np.ndarray:
         raise NotImplementedError
 
+    def has_data(self, x: int, y: int, width: int, height: int) -> bool:
+        """False only when the region is known to hold no image data (e.g. ortho margins)."""
+        return True
+
     def close(self) -> None:
         raise NotImplementedError
 
@@ -77,6 +81,11 @@ class GeoTiffTileReader(TileReader):
         indexes = list(range(1, min(self._source.count, 3) + 1))
         data = self._source.read(indexes=indexes, window=window, boundless=False)
         return _bands_to_rgb8(data)
+
+    def has_data(self, x: int, y: int, width: int, height: int) -> bool:
+        # The dataset mask is 0 where the raster has no data (nodata value or alpha 0).
+        window = self._rasterio.windows.Window(x, y, width, height)
+        return bool(self._source.dataset_mask(window=window).any())
 
     def close(self) -> None:
         self._source.close()
