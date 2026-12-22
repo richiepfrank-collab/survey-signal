@@ -97,13 +97,36 @@ Precision and AP are not comparable with the full-size run (scaled runs: AP50
 69.0 at 0.146 and 46.7 at 0.075; precision 75.8% and 87.8%), because packing
 frames into mosaics shrinks the background clutter too and leaves almost no
 mine-free images (13 and 1). Also note that the RT-DETR processor resizes each
-1024 px tile to 640 px, so a 15 px object reaches the model at about 9 px; tiling
-at the model's input size may help and needs its own measurement.
+1024 px tile to 640 px, so a 15 px object reaches the model at about 9 px. The
+next section measures tiling at the model's input size.
 
 Limits: resampling a handheld photo is not aerial imagery. It keeps the
 handheld viewing angle and lighting and has no motion blur, haze or real lens
 softness. Real flights will likely do worse than these rows, which measure only
 what small size costs. Confirm with real survey flights that have surveyed target positions.
+
+### Tile size: 1024 px (the app) vs 640 px (the model's input)
+
+Same generic model, class-agnostic, confidence 0.15, run with `--tile 640
+--overlap 128` on 2026-12-22. Full size uses the same 1,500-frame sample as the
+per-sequence table above.
+
+| Objects | Tiles | Recall | Missed | Precision | Proposals per image | AP50 |
+|---|---|---|---|---|---|---|
+| ~15 px (`--scale 0.075`) | 1024 | 36.2% | 2,459 of 3,856 | 87.8% | ~21 per mosaic | 46.7 |
+| | 640 | **60.0%** | 1,544 | 79.2% | ~37 per mosaic | 64.1 |
+| ~30 px (`--scale 0.146`) | 1024 | 67.8% | 1,241 of 3,856 | 75.8% | ~9 per mosaic | 69.0 |
+| | 640 | **76.8%** | 896 | 61.4% | ~13 per mosaic | 73.2 |
+| ~205 px (full size) | 1024 | 89.2% | 141 of 1,305 | 7.0% | 11.0 per frame | 51.1 |
+| | 640 | 88.9% | 145 | **2.7%** | 28.9 per frame | 31.1 |
+
+Reading: tiling at 640 px finds far more small objects (915 more at ~15 px), and
+US2 improves from 12.3% to 21.5% recall at that size. On full-size frames it
+finds nothing extra and nearly triples the clutter, to about 36 false proposals
+per real object. It also ran about 3.5 times slower on CPU (0.2 against 0.7
+frames per second). The app's 1024 px default is unchanged. The better choice
+depends on the real ground sample distance and on how much clutter a fine-tuned
+model leaves, so score the fine-tuned model at both tilings before deciding.
 
 ## Fine-tuned model
 

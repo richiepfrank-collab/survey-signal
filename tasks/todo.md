@@ -459,7 +459,7 @@ a clearly visible 164 px starfish and two ~60 px distant butterflies).
 - **Finding, not fixed yet:** the RT-DETR processor resizes every 1024 px tile
   to 640 × 640, so a 15 px object reaches the model at ~9 px, and partial edge
   tiles are stretched. Fix candidates: 640 px tiles, or keep the aspect ratio and
-  pad. Needs a measured comparison before changing the detector.
+  pad. Needs a measured comparison before changing the detector. (Measured on 2026-12-22; see below.)
 - **Baur et al. 2026 benchmark = DRC Zenodo record 19100554** (same data; the
   paper's Data Availability names that record and the de-mine.com web map).
   Neither 19100554 (27 files: orthomosaics, LiDAR, SAR, EMI, one metal-detector
@@ -475,3 +475,21 @@ a clearly visible 164 px starfish and two ~60 px distant butterflies).
   930). All 288 mine-free frames raised a false alarm. Recorded in
   `models/README.md`; AGENTS.md priority 1 now asks for a `--scale` score and
   the camera-height caveat, and priority 3 reflects the DRC check.
+
+### 2026-12-22 — merge, DRC draft, tile-size comparison (owner: "do 1, draft 2, start 3")
+
+- **PR #3 merged** by the owner's exact approval (merge commit `ff2dfe1`). The
+  `v0.1.0` release could not be created: the release API is refused for this
+  session type, and pushing the tag was cut off every time. A local tag exists.
+  The owner pushes the tag.
+- **DRC request** saved as a Gmail draft. The recipient is left blank because the
+  corresponding author's address is not on the paper page.
+- **`evaluate.py --tile/--overlap`** changes the detector tiling for one run and
+  restores it. Tested; `--scale` mosaics stay 1024 px so both tilings score the
+  same images.
+- **640 px vs 1024 px tiles** (generic model, class-agnostic, 0.15). Recall:
+  36.2% → 60.0% at ~15 px, 67.8% → 76.8% at ~30 px, 89.2% → 88.9% at full size.
+  On full-size frames precision falls from 7.0% to 2.7% (28.9 proposals per frame
+  instead of 11.0), and inference is about 3.5 times slower on CPU. The app default
+  is not changed. Next: score the fine-tuned model at both tilings (added to
+  AGENTS.md priority 1), and decide using real survey imagery.
