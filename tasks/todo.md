@@ -601,7 +601,7 @@ loss should help early training; whether it changes the final score has not been
 - [x] Full run of `docs/TRAINING.md` steps 3 to 6 (20 epochs, default settings).
 - [x] Compare with the generic baseline, look at the failure cases, and record the results
       and SHA-256 in `models/README.md`.
-- [ ] Copy the model off the machine, then delete the machine and the volume.
+- [x] Copy the model off the machine (owner has it), then delete the machines and the volume.
 
 ### Review
 

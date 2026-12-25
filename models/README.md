@@ -217,7 +217,7 @@ model. The result is recorded so that nobody repeats the run expecting it to hel
 
 | Field | Value |
 |---|---|
-| Model directory | `models/rtdetr-r18-suland/` (not published) |
+| Model directory | `models/rtdetr-r18-suland/` (not published; the owner keeps the only copy) |
 | Started from | `models/rtdetr-r18vd` (SHA-256 above) |
 | Training data | SULAND_v2 `data-iid/train` (CC-BY-4.0; academic research) |
 | `model.safetensors` SHA-256 | `48fef9d694140e6ea6a92aeb890bcff397d004989b0b5bcb5b5be9c6124bd901` |
