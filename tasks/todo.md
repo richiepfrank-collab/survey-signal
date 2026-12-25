@@ -551,3 +551,27 @@ Review:
   review effort neither tiling clearly wins, so the app default stays.
 - **Limits:** one image, one annotator, 31 items. A second annotator and more flights
   (3-1, 34-1) come next.
+
+## 2026-12-25 — Label a second DRC image, 3-1, and check the first (owner: "Yes")
+
+Image 3-1: Site 1, Autel EVO II Dual, before burial, so all 131 items lie on the surface.
+
+Plan:
+
+- [x] Fit the grid, confirm every item against Tables 2 and 4.
+- [x] Two independent annotators box every item without seeing model output; a second
+      annotator boxes 19-1 again. Report agreement and settle disagreements by eye.
+- [x] Commit `data/drc/3-1.json`; score the generic model on it at 1024 and 640 px tiles.
+- [x] Update `data/DRC_PROVENANCE.md`, `models/README.md`, `docs/TRAINING.md` (including
+      signing in to clone the now-private repository) and `AGENTS.md`.
+
+Review:
+
+- **PR #4 merged** (0ed05bd) and `v0.1.0` checked: the tag points at ff2dfe1.
+- **Labels:** all 131 items are visible where the tables say. Two independent annotators
+  agree at median IoU 0.97 (3-1); a second annotator agrees with 19-1 at 0.93.
+- **Result:** 87 of 131 items at confidence 0.15 in 1,325 proposals, but 2 of 18 PFM-1.
+  At equal review effort 1024 px tiles find more items than 640 px tiles.
+- **CI on `main` did not run** after the merge: GitHub reported failed account payments or
+  a spending limit, which matters now that the repository is private. The merged tree is
+  identical to the commit that passed on the PR. All 62 tests pass locally.

@@ -164,8 +164,50 @@ About 85 of the 490 or so false proposals sit on a white row marker, which a rea
 minefield would not have.
 
 Limits: one image, one flight, one soil type, 31 items; a difference of two or three
-items means little. The boxes were drawn by one annotator, and exclude shadows. False
+items means little. The boxes exclude shadows; a second annotator agreed closely. False
 proposals include flags, survey targets and ground outside the seeded grid.
+
+### Real drone survey: DRC seeded field, image 3-1 (2026-12-25)
+
+Site 1, Autel EVO II Dual at 12 m, before burial: 131 items on the surface, about 1.8 mm
+per pixel east-west (median item 68 px, PFM-1 about 67 px). Same model, matching and
+command as above, with `data/drc/3-1.json`:
+
+| Tiles | Items found at 0.15 | PFM-1 found | Proposals | Precision | AP50 |
+|---|---|---|---|---|---|
+| 1024 (the app) | 87 of 131 | **2 of 18** | 1,325 | 6.6% | 15.4 |
+| 640 | 109 of 131 | 8 of 18 | 3,285 | 3.3% | 13.1 |
+
+At equal review effort (items found, with PFM-1 in brackets):
+
+| Highest-scoring proposals reviewed | 1024 px tiles | 640 px tiles |
+|---|---|---|
+| 500 | 58 (0) | 45 (1) |
+| 1,000 | 81 (1) | 64 (3) |
+| 2,000 | 102 (3) | 94 (7) |
+
+Found at 0.15 by type, 1024 px tiles:
+
+| Type | Found | Type | Found |
+|---|---|---|---|
+| Projectiles | 18 of 26 | 40 mm grenades | 13 of 13 |
+| Hand grenades | 8 of 18 | Submunitions | 9 of 9 |
+| Anti-personnel mines | 5 of 23 | IEDs | 7 of 7 |
+| Casings | 8 of 11 | Clutter items | 8 of 11 |
+| 3D-printed replicas | 8 of 10 | Anti-tank mines, explosive block | 3 of 3 |
+
+Reading: **the generic model is worst on the target that matters most here.** It finds
+shiny, dark or strongly coloured objects, and misses soil-coloured PFM-1 even at 67 px, so
+size is not the only problem. Even in 5,000 proposals it finds 11 of the 18. PFM-1 is one of
+the two classes in SULAND_v2, so this is the clearest number for the fine-tuned model to
+improve. Do not read a high overall count as coverage of butterfly mines.
+
+Across both images, 1024 px tiles find more items for the same review effort and 640 px
+tiles find slightly more PFM-1. The app default stays at 1024 px.
+
+Limits: one soil type and the same items as image 19-1, from another flight and field, so
+the two images are not independent samples of ordnance. Items were laid out in rows with
+strings and paper labels, which may attract or distract a detector.
 
 ## Fine-tuned model
 
@@ -180,5 +222,5 @@ from `training_run.json` and the evaluation reports after each training run.
 | `model.safetensors` SHA-256 | _not yet trained_ |
 | Code commit | _from `training_run.json`_ |
 | Held-out result (`data-ood/val`) | _AP50, recall, missed objects, false-alarm rate_ |
-| Real drone survey (DRC 19-1) | _items and PFM-1 found within the top 500 and 1,000 proposals, AP50_ |
+| Real drone survey (DRC 19-1 and 3-1) | _items and PFM-1 found within the top 500, 1,000 and 2,000 proposals, AP50_ |
 | Known failure cases | _summarise `worst_images` from `eval-ood.json`_ |
