@@ -612,3 +612,18 @@ loss should help early training; whether it changes the final score has not been
   same script reproduced the generic model's recorded 16 of 31 and 87 of 131.
 - Not done: retraining with other settings, a second seed, or proof of the suspected cause (one
   site, near-duplicate frames, validation on that same site).
+
+## 2026-12-25 — Find drone-view training images (owner: "search for drone-view training images")
+
+- [x] Search dataset hosts, papers, organisations and ingredients for a self-built set.
+- [x] Check each promising source: licence, camera view, labels, sites, overlap with the DRC images.
+- [x] Record the shortlist in `data/README.md`.
+- [ ] Confirm the licence of the Binghamton flights and open the rubble and snow records.
+- [ ] Score the generic model on the Binghamton tiles (CPU, no GPU cost), as a second real drone test.
+- [ ] Build a small training set, holding out one real background for choosing checkpoints.
+
+### Review
+
+- No ready-made multi-site set exists among the sources reached; about a dozen hosts were blocked.
+- Checked directly: all 1,278 Binghamton label files were counted and labelled tiles from all six
+  flights viewed. The licences come from the dataset pages, except where the table says unclear.
