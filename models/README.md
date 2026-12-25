@@ -75,7 +75,9 @@ are still far larger than from a drone; see the next section.
 ### Simulated survey altitude (a stand-in, not a field result)
 
 The held-out objects are large (median ~205 px) because the footage is handheld,
-whereas a surface mine seen from a survey drone covers roughly 10–30 px. To see
+whereas a surface mine seen from a survey drone is far smaller: a 12 cm mine is
+about 38 px in the DRC's Mavic 3E images from 12 m, which would make it about 15 px
+from 30 m. (Their Autel images are finer: about 44 to 67 px.) To see
 how the generic model copes with small objects, `--scale` shrinks every frame
 and packs the results per sequence into 1024 px mosaics before running the
 app's tiled detector (2026-12-21, class-agnostic, confidence 0.15):
@@ -91,7 +93,7 @@ python scripts/evaluate.py --model models/rtdetr-r18vd --data datasets/SULAND_v2
 | 0.146 | 29.9 px | 375 | 67.8% | 1,241 | US2 (29.8%) |
 | 0.075 | 15.4 px | 76 | 36.2% | 2,459 | US2 (12.3%) |
 
-Reading: at the ~15 px a mine has from survey altitude, the generic model finds
+Reading: at ~15 px, a mine seen from about 30 m, the generic model finds
 about one in three objects. Recall is the number to compare across rows.
 Precision and AP are not comparable with the full-size run (scaled runs: AP50
 69.0 at 0.146 and 46.7 at 0.075; precision 75.8% and 87.8%), because packing

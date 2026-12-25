@@ -495,3 +495,37 @@ a clearly visible 164 px starfish and two ~60 px distant butterflies).
   instead of 11.0), and inference is about 3.5 times slower on CPU. The app default
   is not changed. Next: score the fine-tuned model at both tilings (added to
   AGENTS.md priority 1), and decide using real survey imagery.
+
+### 2026-12-25 — survey-sized training and DRC placement tables (owner: "Yes")
+
+Plan:
+
+- [x] `scripts/yolo_data.py`: a tile-sized mosaic of frames shrunk by one factor,
+      chosen so one object spans a random 10–60 px.
+- [x] `scripts/train.py`: `--small-prob` / `--small-size` mix those mosaics into
+      training. Checkpoint choice then also scores a shrunken copy of the
+      validation sample, otherwise it would still favour large objects.
+- [x] Unit tests for scale, box placement and determinism; end-to-end test runs
+      with the option on.
+- [x] `docs/TRAINING.md`: recipe and small-object scoring steps.
+- [x] Correct the repo notes that say the DRC field has no published positions.
+
+Review:
+
+- **An independent review changed the design before commit.** The first version
+  filled mosaics with random frames, objects included. On the real training labels,
+  about 96% of all objects would then have sat in mosaics, a third of them under 10 px, and
+  RT-DETR averages its loss over the objects in a batch, so full-size mines would
+  have barely counted. Filler frames are now object-free, and object-free frames get
+  their own mosaics. Measured on 110 real frames: 0.31 objects per mosaic against
+  0.26 per plain window; lengths 12 / 25 / 57 px (5th / 50th / 95th percentile).
+- **Not verified:** that this improves a trained model. That needs the GPU run.
+- **DRC placement tables found and checked** (`data/DRC_PROVENANCE.md`): the published
+  grid fits image 19-1 and all 31 depth-0 items are visible where the table says.
+- **Preliminary look, not a score:** generic model on 19-1 (Mavic 3E, 12 m) at
+  confidence 0.15, counting an item as found when a box no longer than 170 px covers
+  its centre; centres placed by eye. 1024 px tiles: 22 of 31 items, 4 of 10 PFM-1, 510
+  boxes. 640 px tiles: 26 of 31, 9 of 10 PFM-1, 1,328 boxes. Bare ground was covered
+  2% and 7% of the time. One image; the app default stays at 1024 px.
+- **Next:** draw boxes for the visible items, write the DRC evaluation loader, and
+  score both tilings properly.

@@ -2,6 +2,13 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-25 — "Not published" needs the paper read, not only the data record.**
+  I concluded that the DRC field's item positions were unavailable after checking
+  the Zenodo files, and had the owner email the author. The dataset's own paper
+  cites the tables that hold them. Rule: before calling data unavailable, search the
+  paper's methods text for the attribute ("placement", "coordinates", "table"),
+  follow every table and supplement it cites, and check related records.
+
 - **2026-12-21 — Reproduce a UI bug before describing its trigger.** The evaluation
   said the confidence slider alone made `y`/`n`/`u` hit the wrong candidate. The
   list is sorted by confidence, so filtering only trims the end and cannot shift
