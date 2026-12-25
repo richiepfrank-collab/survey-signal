@@ -2,6 +2,14 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-25 — A validation score from the training site cannot approve a model.**
+  Validation AP50 reached about 75 over a three-hour run and I reported it as going well. On the
+  held-out site the model then found a third of the mines, and on real drone images no butterfly
+  mines. The baseline had never been scored on that validation split, and nothing from
+  another site was checked until the end. Rule: before a long run, train briefly and score
+  that on imagery from another site beside the baseline; choose checkpoints on a site not in
+  training, never on the final test images.
+
 - **2026-12-25 — Rehearse paid or long runs on a sample of the real data first.**
   The GPU guide had synthetic tests behind it, yet its last step would have failed on a
   missing optional dependency, and training began from a badly scaled loss nobody had

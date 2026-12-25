@@ -209,18 +209,93 @@ Limits: one soil type and the same items as image 19-1, from another flight and 
 the two images are not independent samples of ordnance. Items were laid out in rows with
 strings and paper labels, which may attract or distract a detector.
 
-## Fine-tuned model
+## Fine-tuned model (2026-12-25): do not use
 
-Produced by `scripts/train.py` (see [docs/TRAINING.md](../docs/TRAINING.md)). Fill this in
-from `training_run.json` and the evaluation reports after each training run.
+**This model is worse than the generic baseline where it matters.** On the two real drone
+images it finds none of the 28 PFM-1, even with the confidence cut-off lowered to 0.002. Keep `models/rtdetr-r18vd` as the
+model. The result is recorded so that nobody repeats the run expecting it to help.
 
 | Field | Value |
 |---|---|
-| Model directory | `models/rtdetr-r18-suland/` |
+| Model directory | `models/rtdetr-r18-suland/` (not published) |
 | Started from | `models/rtdetr-r18vd` (SHA-256 above) |
 | Training data | SULAND_v2 `data-iid/train` (CC-BY-4.0; academic research) |
-| `model.safetensors` SHA-256 | _not yet trained_ |
-| Code commit | _from `training_run.json`_ |
-| Held-out result (`data-ood/val`) | _AP50, recall, missed objects, false-alarm rate_ |
-| Real drone survey (DRC 19-1 and 3-1) | _items and PFM-1 found within the top 500, 1,000 and 2,000 proposals, AP50_ |
-| Known failure cases | _summarise `worst_images` from `eval-ood.json`_ |
+| `model.safetensors` SHA-256 | `48fef9d694140e6ea6a92aeb890bcff397d004989b0b5bcb5b5be9c6124bd901` |
+| Code commit | `51e66b7`, default settings, 20 epochs; epoch 19 kept (validation score 0.590) |
+| Machine | One RTX PRO 4500 (32 GB), about 3 hours |
+
+### Results
+
+The training site flatters it. Per class, at confidence 0.15:
+
+| Split | AP50 | PFM-1 / PMA-2 AP50 | Recall | Mine-free frames with a false alarm |
+|---|---|---|---|---|
+| `data-iid/test` (same site, other videos) | 72.4 | 68.3 / 76.5 | 75.7% | 58 of 2,737 |
+| `data-ood/val` (held-out USA site) | 34.2 | 24.9 / 43.5 | 33.6% | 4 of 850 |
+
+Against the generic model on the held-out site, class-agnostic, confidence 0.15. SULAND_v2 is
+handheld, ground-level footage; the scaled rows only imitate survey altitude:
+
+| Objects | Tiles | Generic recall | Fine-tuned recall | Generic AP50 | Fine-tuned AP50 |
+|---|---|---|---|---|---|
+| ~205 px (all 4,436 frames) | 1024 | 88.7% | **34.5%** | 50.6 | 31.7 |
+| ~205 px (1,500 frames) | 640 | 88.9% | 32.4% | 31.1 | 29.4 |
+| ~30 px (`--scale 0.146`) | 1024 | 67.8% | 6.0% | 69.0 | 8.9 |
+| | 640 | 76.8% | 11.3% | 73.2 | 13.8 |
+| ~15 px (`--scale 0.075`) | 1024 | 36.2% | 0.2% | 46.7 | 1.0 |
+| | 640 | 60.0% | 3.4% | 64.1 | 5.9 |
+
+Real drone survey images (DRC), items found at confidence 0.15:
+
+| Image | Tiles | Generic: items, PFM-1, proposals | Fine-tuned: items, PFM-1, proposals |
+|---|---|---|---|
+| 19-1 (31 items, 10 PFM-1) | 1024 | 16, 4, 510 | **0, 0**, 1 |
+| | 640 | 21, 8, 1,328 | 0, 0, 1 |
+| 3-1 (131 items, 18 PFM-1) | 1024 | 87, 2, 1,325 | **4, 0**, 6 |
+| | 640 | 109, 8, 3,285 | 11, 0, 14 |
+
+### The cut-off is not the cause
+
+Confidence is not comparable between models, so both were rescored keeping every
+detection above 0.002 (`--min-conf 0.002`). Items found, with PFM-1 in brackets, 1024 px tiles:
+
+| Highest-scoring proposals reviewed | 19-1 generic | 19-1 fine-tuned | 3-1 generic | 3-1 fine-tuned |
+|---|---|---|---|---|
+| 50 | 2 (0) | 1 (0) | 13 (0) | 11 (0) |
+| 500 | 16 (4) | 1 (0), only 74 exist | 57 (0) | 12 (0) |
+| 1,000 | 21 (6) | | 81 (1) | 14 (0) |
+
+- 640 px tiles do not rescue it: at most 20 items in 3-1 within 2,000 proposals, none in 19-1,
+  and no PFM-1 in either.
+- Magnifying further helps in one case. With 320 px tiles on 3-1 its first 25 proposals find 18
+  items, against 7 for the generic model at 1024 px. It then stalls at 29 of 131, however many
+  are reviewed, still with no PFM-1, and finds nothing in 1,000 proposals on 19-1.
+- On the held-out site (1,500 full-size frames), reviewing one proposal per frame finds 37.1% of
+  mines against 54.2% for the generic model; at five per frame, 38.3% against 84.6%. The two are
+  level only at one proposal per two frames (36.6% and 35.8%).
+- The 0.05 floor in the tables above lowers the fine-tuned AP50 slightly: 32.0 becomes 33.2,
+  against 51.2 for the generic model.
+
+### What it does better, and where it fails
+
+- Far less clutter: 69% of its proposals on the held-out site are mines, against 7%, and it
+  raises a false alarm on 4 of 850 mine-free frames, against 849. That is no use when it misses
+  two mines in three.
+- Failures at full size concentrate in the oblique sequences US1, US2 and US3 (5% to 10% recall)
+  and in US4 (11%). All 50 worst images are from US2. The best sequence, US8, reaches 73%.
+- In the drone images it finds a few items, such as an anti-tank mine, an IED and
+  plastic replicas, and misses almost everything else.
+
+### Likely reasons (not proven)
+
+- 6,269 training images with a mine come from videos of one Italian site, and neighbouring
+  frames are nearly alike. The model appears to have learned that site and those two objects,
+  and lost the generic model's habit of proposing any object that stands out.
+- Validation used the same site, so its score (about 75 AP50 at full size) never showed the
+  problem. The validation score had also stopped improving much after epoch 6.
+
+Before another run: hold out whole Italian videos and add imagery from another site for choosing the
+checkpoint (never `data-ood` or the DRC images), and score a short run on the drone images
+before paying for a long one. Real drone training images are likely to matter more than more epochs.
+
+Limits: one training run with one seed; two drone images holding the same kinds of item.

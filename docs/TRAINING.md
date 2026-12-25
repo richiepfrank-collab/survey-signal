@@ -5,6 +5,9 @@ types in SULAND_v2, and scores it on a site it never saw during training.
 
 **Read first**
 
+- **This recipe has been run once, and the model was worse than the generic baseline** on the
+  held-out site and on real drone images, where it found none of 28 PFM-1 (2026-12-25; see
+  `models/README.md`). Do not expect a rerun with the default settings to help.
 - SULAND_v2 is published under CC-BY-4.0, and its dataset card states it is
   intended for academic research. Credit the authors (Lekhak et al., 2026,
   arXiv:2607.28996; original SULAND by Vivoli, Bertini, and Capineri) wherever
@@ -88,7 +91,8 @@ done; done
 
 Step 6 is the closest thing here to real use. Compare "Reviewing the top N proposals"
 with the generic baseline in `models/README.md`, not the counts at one confidence:
-two models' confidence values do not mean the same thing. Never train or choose
+two models' confidence values do not mean the same thing. If a model makes too few proposals
+to fill that list, add `--min-conf 0.002`. Never train or choose
 checkpoints on these images.
 
 `train.py` expects `datasets/SULAND_v2/data-iid/{train,val}/{images,labels}`.
@@ -98,7 +102,8 @@ If the archives unpack differently, it stops and prints what it found.
 
 - Measured on 2026-12-25: an RTX 4090 with 16 CPU cores trains at about 60 images per
   second with the default settings, using 5.4 GB of GPU memory. 16 workers or `--amp`
-  changed that by less than 10%.
+  changed that by less than 10%. An RTX PRO 4500 averaged about 47: 3 hours for 20 epochs,
+  then 22 minutes for steps 4 to 6 with three scoring runs at a time.
 - The log prints images per second. Training images × epochs ÷ that rate is the
   time remaining. To shorten a first run, pass `--epochs 8`.
 - Mosaics take several times longer to prepare than plain windows. If the GPU sits
