@@ -317,16 +317,20 @@ def test_item_results_list_what_was_missed_at_the_operating_threshold():
         {"proposals": 3, "confidence": 0.1, "found": 2}]
 
 
-def test_committed_drc_labels_describe_the_31_surface_items():
-    path = Path(__file__).resolve().parent.parent / "data" / "drc" / "19-1.json"
+@pytest.mark.parametrize("name, items, pfm1, pfm1_px, longest",
+                         [("19-1", 31, 10, (25, 40), 65), ("3-1", 131, 18, (45, 75), 325)])
+def test_committed_drc_labels_describe_the_surface_items(name, items, pfm1, pfm1_px, longest):
+    path = Path(__file__).resolve().parent.parent / "data" / "drc" / f"{name}.json"
     data = json.loads(path.read_text())
-    assert len({i["cell"] for i in data["items"]}) == len(data["items"]) == 31
-    assert sum(i["item"] == "PFM-1" for i in data["items"]) == 10
+    assert len({i["cell"] for i in data["items"]}) == len(data["items"]) == items
+    assert sum(i["item"] == "PFM-1" for i in data["items"]) == pfm1
     assert "never training" in data["use"]
     for item in data["items"]:
         x1, y1, x2, y2 = item["box"]
         assert 0 <= x1 < x2 <= data["width"] and 0 <= y1 < y2 <= data["height"]
-        assert 10 < max(x2 - x1, y2 - y1) < 65, item["cell"]  # a hand-held item from 12 m
+        assert 10 < max(x2 - x1, y2 - y1) < longest, item["cell"]
+        if item["item"] == "PFM-1":  # all the same size, 12 cm across
+            assert pfm1_px[0] < max(x2 - x1, y2 - y1) < pfm1_px[1], item["cell"]
 
 
 @pytest.mark.parametrize("bad", [[], ["--labels", "l"], ["--data", "d", "--image", "i"],

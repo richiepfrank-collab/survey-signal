@@ -32,8 +32,8 @@ field-design paper rather than in the Zenodo records:
 - 31 cells are at depth 0: ten PFM-1, 20 other munitions, replicas or
   casings, and one piece of clutter.
 - The paper says a visual drone survey was flown after all items were placed and
-  before burial, so pre-burial imagery should show every item on the surface. Not
-  yet checked against images 3-1 and 34-1.
+  before burial, so pre-burial imagery should show every item on the surface. Confirmed
+  on image 3-1; image 34-1 has not been checked.
 - Baur et al. 2026 says the items kept the same placement at Sites 1, 2 and 3.
 
 Checked on image `19-1` (Site 2, DJI Mavic 3E, 12 m; pixels are about 3.1 mm wide and
@@ -50,9 +50,23 @@ survey-altitude test.
 **Labelled: image `19-1`** (`data/drc/19-1.json`, 2026-12-25). Boxes were drawn by eye
 around the 31 depth-0 items at four times magnification with no model boxes shown,
 without shadows but with the grenade levers and the M42's ribbon. Apart from
-those, box lengths agree with Table 4 to within about 2 cm. One annotator, not yet
-checked by a second. The file records the image's SHA-256 and `scripts/evaluate.py`
-refuses any other image. Scores: `models/README.md`.
+those, box lengths agree with Table 4 to within about 2 cm. A second annotator, who saw
+neither the first boxes nor any model output, boxed every item again: median overlap
+(IoU) 0.93, lowest 0.83.
+
+**Labelled: image `3-1`** (`data/drc/3-1.json`, 2026-12-25). Flown before burial, so all
+131 items lie on the surface, whatever depth the table gives. Every item is visible in
+the cell the tables give, and the empty and control-hole cells are bare. Two independent
+annotators boxed each item without seeing model output: median IoU 0.97, 127 of 131 at
+0.8 or above. Boxes are averaged, except five settled by eye (A12, D15, E22, E23, E25).
+Shadows, strings and paper labels are excluded; ribbons, fins and levers are included;
+shells touching each other share one box. Items over 20 cm
+measure about 4% longer than in Table 4 on median, and up to 13%. The georeferenced spacing is
+about 2.8 m between columns and 1.8 m between rows, not the 2 m and 1.5 m the paper
+states, so locate cells from the image.
+
+All annotators were AI models, not people. Each label file records its image's SHA-256
+and `scripts/evaluate.py` refuses any other image. Scores: `models/README.md`.
 
 For any further image:
 

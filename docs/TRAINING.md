@@ -67,21 +67,24 @@ for tile in 1024 640; do
   score scale0.075-tile$tile --scale 0.075 --tile $tile
 done
 
-# 6. Real drone imagery: one DRC survey image with 31 labelled surface items (CC BY 4.0, 61 MB)
-image=19-1_Field2_Mavic3E_RGB_0days.tif
+# 6. Real drone imagery: two DRC survey images with 31 and 131 labelled surface items
+#    (CC BY 4.0; 61 MB and 644 MB)
 mkdir -p data/raw/drc
-curl -L -o data/raw/drc/$image https://zenodo.org/api/records/19100554/files/$image/content
-for tile in 1024 640; do
-  python scripts/evaluate.py --model models/rtdetr-r18-suland --labels data/drc/19-1.json \
-      --image data/raw/drc/$image --tile $tile \
-      --out models/rtdetr-r18-suland/eval-drc-19-1-tile$tile.json
-done
+drc=https://zenodo.org/api/records/19100554/files
+curl -L -o data/raw/drc/19-1.tif $drc/19-1_Field2_Mavic3E_RGB_0days.tif/content
+curl -L -o data/raw/drc/3-1.tif \
+    $drc/3-1%20Field1_RGB_PreBurial_ortho_georeferenced_transparent.tif/content
+for name in 19-1 3-1; do for tile in 1024 640; do
+  python scripts/evaluate.py --model models/rtdetr-r18-suland --labels data/drc/$name.json \
+      --image data/raw/drc/$name.tif --tile $tile \
+      --out models/rtdetr-r18-suland/eval-drc-$name-tile$tile.json
+done; done
 ```
 
 Step 6 is the closest thing here to real use. Compare "Reviewing the top N proposals"
 with the generic baseline in `models/README.md`, not the counts at one confidence:
 two models' confidence values do not mean the same thing. Never train or choose
-checkpoints on this image.
+checkpoints on these images.
 
 `train.py` expects `datasets/SULAND_v2/data-iid/{train,val}/{images,labels}`.
 If the archives unpack differently, it stops and prints what it found.
