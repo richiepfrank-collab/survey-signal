@@ -592,3 +592,13 @@ Review:
 Review: 62 tests pass and `ruff` is clean. Not covered here: CUDA itself, speed, and memory
 use, which the guide's 50-step rehearsal checks on the rented machine. The smaller starting
 loss should help early training; whether it changes the final score has not been measured.
+
+## 2026-12-25 — Fine-tune on a rented GPU (owner: "yes, start the full training run")
+
+- [x] Connect Runpod; 40 GB network volume and one GPU in EU-RO-1, with an automatic stop.
+- [x] Rehearse on an RTX 4090: 33,771 images in place, 50 steps and both kinds of
+      validation run, first loss about 20, GeoTIFF scoring works.
+- [ ] Full run of `docs/TRAINING.md` steps 3 to 6 (20 epochs, default settings).
+- [ ] Compare with the generic baseline, look at the failure cases, and record the results
+      and SHA-256 in `models/README.md`.
+- [ ] Copy the model off the machine, then delete the machine and the volume.
