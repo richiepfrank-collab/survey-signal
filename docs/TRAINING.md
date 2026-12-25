@@ -29,7 +29,8 @@ tmux new -s train
 
 cd /workspace
 git clone https://github.com/richiepfrank-collab/survey-signal && cd survey-signal
-pip install -e ".[train]"
+pip install -e ".[train,geotiff]"   # geotiff: step 6 reads survey orthomosaics
+python -c "import rasterio, torch; assert torch.cuda.is_available(), 'no GPU visible'"
 
 # 1. Starting checkpoint (Apache-2.0)
 python scripts/stage_model.py --repo PekingU/rtdetr_r18vd --out models/rtdetr-r18vd
@@ -45,7 +46,10 @@ unzip -q ./datasets/Annotation_files_for_SULAND_v2.zip -d ./datasets
 unzip -q ./datasets/SULAND_images.zip -d ./datasets
 rsync -a ./datasets/SULAND_images/ ./datasets/SULAND_v2/
 
-# 3. Train on the Italian site; the best checkpoint lands in models/rtdetr-r18-suland
+# 3. A short rehearsal, then train on the Italian site; the best checkpoint lands in
+#    models/rtdetr-r18-suland
+python scripts/train.py --data datasets/SULAND_v2 --init models/rtdetr-r18vd \
+    --out models/rehearsal --epochs 1 --steps-per-epoch 50
 python scripts/train.py --data datasets/SULAND_v2 \
     --init models/rtdetr-r18vd --out models/rtdetr-r18-suland
 

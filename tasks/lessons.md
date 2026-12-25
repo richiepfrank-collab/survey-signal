@@ -20,3 +20,11 @@ Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
   list is sorted by confidence, so filtering only trims the end and cannot shift
   indices; the real trigger was a refresh after new detections arrived. Rule:
   write the failing browser test first, then state the trigger it proves.
+
+## Rehearse paid or long runs on a sample of the real data first
+
+- **What happened:** the GPU guide had passed review and synthetic tests, yet its last step
+  would have failed on a missing optional dependency, and training began from a badly scaled
+  loss that the synthetic test never looked at.
+- **Rule:** before handing over a long or paid run, follow the written commands with only
+  the packages they install, on a few real files, and read the numbers as well as the exit code.
