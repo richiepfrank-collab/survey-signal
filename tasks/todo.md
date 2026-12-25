@@ -573,5 +573,6 @@ Review:
 - **Result:** 87 of 131 items at confidence 0.15 in 1,325 proposals, but 2 of 18 PFM-1.
   At equal review effort 1024 px tiles find more items than 640 px tiles.
 - **CI on `main` did not run** after the merge: GitHub reported failed account payments or
-  a spending limit, which matters now that the repository is private. The merged tree is
-  identical to the commit that passed on the PR. All 62 tests pass locally.
+  a spending limit while the repository was briefly private. The merged tree is identical
+  to the commit that passed on the PR. All 62 tests pass locally. The owner made the
+  repository public again the same day, so the training guide needs no sign-in step.

@@ -28,9 +28,6 @@ apt-get update && apt-get install -y unzip rsync tmux
 tmux new -s train
 
 cd /workspace
-# While the repository is private, git asks for a login: use your GitHub user name and, as the
-# password, a fine-grained token limited to this repository with read-only Contents access
-# (github.com/settings/personal-access-tokens). Delete the token when the run is done.
 git clone https://github.com/richiepfrank-collab/survey-signal && cd survey-signal
 pip install -e ".[train]"
 
