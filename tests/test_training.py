@@ -138,6 +138,87 @@ def test_shrunken_frames_are_packed_per_sequence_with_boxes_moved(tmp_path):
         assert image.getpixel((75, 60))[0] == 120  # the 4th frame's colour, shrunk into place
 
 
+def _marked_frames(tmp_path, n=8, size=(720, 960), object_size=(120, 90)):
+    """Grey PNG frames with one black object each, off-centre so mirroring matters."""
+    records = []
+    for i in range(n):
+        path = tmp_path / f"m{i}.png"
+        image = Image.new("RGB", size, (150, 150, 150))
+        x, y = 40 + 60 * i, 100 + 80 * i
+        image.paste((0, 0, 0), (x, y, x + object_size[0], y + object_size[1]))
+        image.save(path)
+        records.append(Record(path, *size, [(i % 2, float(x), float(y),
+                                             float(x + object_size[0]), float(y + object_size[1]))]))
+    return records
+
+
+def test_small_object_mosaic_boxes_sit_on_the_objects_at_the_requested_size(tmp_path):
+    records = _marked_frames(tmp_path)
+    lengths = []
+    for seed in range(12):
+        # No object-free frames here, so every cell repeats the labelled record, mirrored or not.
+        image, boxes = yolo_data.small_object_mosaic(records[seed % 8], records, [],
+                                                     random.Random(seed), 512, (15, 60))
+        assert image.size == (512, 512) and boxes
+        whole = [b for b in boxes if b[1] > 0 and b[2] > 0 and b[3] < 512 and b[4] < 512]
+        assert whole, "the chosen object must be fully visible"
+        lengths += [max(b[3] - b[1], b[4] - b[2]) for b in whole]
+        dark = image.convert("L").point(lambda v: 255 if v < 75 else 0)
+        for _, x1, y1, x2, y2 in whole:
+            assert dark.getpixel((int((x1 + x2) / 2), int((y1 + y2) / 2))) == 255
+            around = (int(x1) - 3, int(y1) - 3, int(x2) + 4, int(y2) + 4)
+            found = dark.crop(around).getbbox()
+            got = [found[0] + around[0], found[1] + around[1],
+                   found[2] + around[0], found[3] + around[1]]
+            assert got == pytest.approx([x1, y1, x2, y2], abs=2)
+        # Every dark pixel belongs to a labelled object (allowing cut-off ones at the edge).
+        for _, x1, y1, x2, y2 in boxes:
+            dark.paste(0, (int(x1) - 2, int(y1) - 2, int(x2) + 3, int(y2) + 3))
+        inner = dark.crop((60, 60, 452, 452)).getbbox()
+        assert inner is None, f"unlabelled object left in the mosaic (seed {seed})"
+    assert min(lengths) >= 13 and max(lengths) <= 62 and max(lengths) > 2 * min(lengths)
+
+
+def test_small_object_mosaic_is_reproducible_and_never_enlarges(tmp_path):
+    records = _marked_frames(tmp_path, object_size=(20, 12))
+
+    def build(seed):
+        return yolo_data.small_object_mosaic(records[0], records, [], random.Random(seed), 256,
+                                             (40, 60))
+
+    first, second = build(3), build(3)
+    assert first[1] == second[1] and first[0].tobytes() == second[0].tobytes()
+    assert max(b[3] - b[1] for b in first[1]) <= 20  # already smaller than asked: kept as is
+
+
+def test_small_object_mosaic_handles_frames_larger_than_the_tile(tmp_path):
+    records = _marked_frames(tmp_path, n=2)
+    records[0].boxes = [(0, 600.0, 900.0, 640.0, 930.0)]  # bottom right of a 720 x 960 frame
+    for seed in range(20):
+        image, boxes = yolo_data.small_object_mosaic(records[0], records, [],
+                                                     random.Random(seed), 200, (40, 40))
+        assert image.size == (200, 200)
+        assert any(b[3] - b[1] == pytest.approx(40, abs=1) and b[4] - b[2] == pytest.approx(
+            30, abs=1) for b in boxes)
+
+
+def test_small_object_mosaic_adds_no_objects_beyond_the_frame_itself(tmp_path):
+    (tmp_path / "empty").mkdir()
+    positives = _marked_frames(tmp_path)
+    negatives = [Record(r.image, r.width, r.height) for r in _marked_frames(
+        tmp_path / "empty", n=5, object_size=(0, 0))]
+    for seed in range(10):
+        rng = random.Random(seed)
+        image, boxes = yolo_data.small_object_mosaic(positives[seed % 8], positives, negatives,
+                                                     rng, 512, (10, 60))
+        assert len(boxes) == 1 and 9 <= max(boxes[0][3] - boxes[0][1],
+                                            boxes[0][4] - boxes[0][2]) <= 61
+        assert image.convert("L").getextrema()[1] <= 200  # nothing but frame content
+        image, boxes = yolo_data.small_object_mosaic(negatives[0], positives, negatives, rng, 512,
+                                                     (10, 60))
+        assert boxes == [] and image.convert("L").getextrema() == (150, 150)  # full, mine-free
+
+
 def test_operating_point_is_also_reported_per_sequence():
     records = [Record(Path("s1/a.jpg"), 100, 100, [(0, 10.0, 10.0, 30.0, 30.0)]),
                Record(Path("s1/b.jpg"), 100, 100, []),
@@ -182,6 +263,15 @@ def test_training_refuses_the_held_out_site():
                           "--val-split", "data-ood/val"])
 
 
+@pytest.mark.parametrize("bad", [["--small-prob", "1.5"], ["--small-size", "0", "60"],
+                                 ["--small-size", "60", "10"]])
+def test_training_rejects_impossible_small_object_settings(bad):
+    import train
+
+    with pytest.raises(SystemExit):
+        train.parse_args(["--data", "d", "--init", "i", "--out", "o", *bad])
+
+
 def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     torch = pytest.importorskip("torch")
     transformers = pytest.importorskip("transformers")
@@ -215,6 +305,15 @@ def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     assert (out / "model.safetensors").exists() and (out / "preprocessor_config.json").exists()
     saved = json.loads((out / "training_run.json").read_text())
     assert len(saved["model_sha256"]) == 64 and saved["train"]["images_with_objects"] == 4
+    # Half the samples are shrunken mosaics by default, and checkpoints are scored on both sizes.
+    assert saved["arguments"]["small_prob"] == 0.5 and saved["small_validation_mosaics"] == 4
+    epoch = saved["history"][0]
+    assert epoch["score"] == pytest.approx(((epoch["val_map50"] or 0)
+                                            + (epoch["small_val_map50"] or 0)) / 2)
+    checkpoint = torch.load(out / "last-checkpoint.pt", weights_only=False)
+    assert checkpoint["selection"] == [10.0, 60.0]
+    with pytest.raises(SystemExit, match="same --small-prob"):
+        train.main([*common, "--epochs", "2", "--resume", "--small-prob", "0"])
 
     resumed = train.main([*common, "--epochs", "2", "--resume"])
     assert [h["epoch"] for h in resumed["history"]] == [1, 2]

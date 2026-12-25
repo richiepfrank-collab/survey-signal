@@ -136,3 +136,56 @@ def boxes_in_crop(boxes: list[Box], crop: tuple[int, int, int, int],
             continue
         kept.append((cls, nx1, ny1, nx2, ny2))
     return kept
+
+
+def small_object_mosaic(record: Record, positives: list[Record], negatives: list[Record],
+                        rng: random.Random, tile: int, object_px: tuple[float, float],
+                        max_frames: int = 8) -> tuple[Image.Image, list[Box]]:
+    """A ``tile``-sized image around a shrunken ``record``, with its boxes: a simulated
+    higher flight.
+
+    The shrink factor makes one object span a random length within ``object_px``, drawn
+    log-uniformly: an object of ``record``, or of a random positive if ``record`` has none.
+    ``record`` lands where that object is fully visible, and object-free frames shrunk by the
+    same factor fill the rest, because a lone shrunken frame would be enlarged again by the
+    model's fixed input size. Filling with object-free frames only keeps the number and sizes
+    of objects under control: dozens of frames fit at small scales, and their objects would
+    otherwise outnumber those in full-size samples. At most ``max_frames`` files are read;
+    they repeat, randomly mirrored, when more are needed.
+    """
+    _, bx1, by1, bx2, by2 = rng.choice((record if record.boxes else rng.choice(positives)).boxes)
+    low, high = object_px
+    target = low * (high / low) ** rng.random()
+    scale = min(1.0, target / max(bx2 - bx1, by2 - by1))
+    cell_w, cell_h = max(1, round(record.width * scale)), max(1, round(record.height * scale))
+    if record.boxes:  # anywhere that keeps the chosen object whole
+        x0 = round(rng.uniform(-bx1 * scale, tile - bx2 * scale))
+        y0 = round(rng.uniform(-by1 * scale, tile - by2 * scale))
+    else:
+        x0, y0 = rng.randrange(tile), rng.randrange(tile)
+    # The other cells tile outwards from there, over the whole canvas.
+    cells = [(x, y) for y in range(y0 % cell_h - cell_h, tile, cell_h)
+             for x in range(x0 % cell_w - cell_w, tile, cell_w)
+             if x + cell_w > 0 and y + cell_h > 0]
+    # With no object-free frame to draw on, repeat the record itself: labelled, never blank.
+    fillers = rng.sample(negatives, min(max_frames - 1, len(negatives))) or [record]
+    canvas = Image.new("RGB", (tile, tile))
+    frames: dict[Path, Image.Image] = {}
+    boxes: list[Box] = []
+    for x, y in cells:
+        is_record = (x, y) == (x0, y0)
+        source = record if is_record else rng.choice(fillers)
+        size = max(1, round(source.width * scale)), max(1, round(source.height * scale))
+        if source.image not in frames:
+            with Image.open(source.image) as image:
+                image.draft("RGB", size)  # JPEGs decode straight to a reduced size: much faster
+                frames[source.image] = image.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+        frame = frames[source.image]
+        placed = [(c, x1 * scale, y1 * scale, x2 * scale, y2 * scale)
+                  for c, x1, y1, x2, y2 in source.boxes]
+        if not is_record and rng.random() < 0.5:
+            frame = frame.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            placed = [(c, size[0] - x2, y1, size[0] - x1, y2) for c, x1, y1, x2, y2 in placed]
+        canvas.paste(frame.crop((0, 0, min(size[0], cell_w), min(size[1], cell_h))), (x, y))
+        boxes += [(c, x + x1, y + y1, x + x2, y + y2) for c, x1, y1, x2, y2 in placed]
+    return canvas, boxes_in_crop(boxes, (0, 0, tile, tile))

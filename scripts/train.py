@@ -9,6 +9,15 @@ towards windows that contain an object). After every epoch the app's own tiled
 detector scores a fixed sample of the validation split, and the checkpoint with
 the best AP@0.5 is what ends up in ``--out``, ready for ``MINEMARK_MODEL``.
 
+SULAND_v2 is close-range footage, so its objects are far larger than they look
+from a survey drone. A share of the training samples (``--small-prob``) are
+therefore mosaics: the frame shrunk until one object spans ``--small-size`` pixels,
+surrounded by object-free frames at the same scale. An object-free frame gives an
+object-free mosaic, so both kinds of sample hold objects about equally often.
+The checkpoint is then chosen on the mean of two AP@0.5 scores, for full-size
+validation frames and for such mosaics of them; full-size frames alone would
+still favour a model that only finds large objects.
+
 Honest-metrics rule: this script only ever reads the training site
 (``data-iid``). The other-site split (``data-ood``) is for
 ``scripts/evaluate.py`` after training, and is refused here so it cannot leak
@@ -23,6 +32,7 @@ import math
 import random
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -36,6 +46,7 @@ from yolo_data import (
     load_split,
     read_class_names,
     sample_crop,
+    small_object_mosaic,
 )
 
 HELD_OUT_MARKER = "data-ood"
@@ -58,6 +69,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--val-images", type=int, default=400,
                    help="validation images scored each epoch (half with objects)")
+    p.add_argument("--small-prob", type=float, default=0.5,
+                   help="share of training samples that are mosaics of shrunken frames, to "
+                        "imitate survey altitude (0 turns this off)")
+    p.add_argument("--small-size", type=float, nargs=2, default=(10.0, 60.0),
+                   metavar=("MIN", "MAX"), help="object length in those mosaics, in tile pixels (log-uniform)")
     p.add_argument("--steps-per-epoch", type=int,
                    help="cap optimiser steps per epoch (default: one window per training image)")
     p.add_argument("--limit", type=int, help="use only the first N images of each split")
@@ -66,6 +82,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--device", default=None)
     args = p.parse_args(argv)
+    if not 0 <= args.small_prob <= 1:
+        p.error("--small-prob must be between 0 and 1")
+    if not 0 < args.small_size[0] <= args.small_size[1]:
+        p.error("--small-size needs 0 < MIN <= MAX")
     for split in (args.train_split, args.val_split):
         if HELD_OUT_MARKER in Path(split).parts or HELD_OUT_MARKER in split:
             p.error(f"{split} is the held-out other-site split. Train and select on the training "
@@ -84,9 +104,28 @@ def pick_validation_sample(records: list[Record], n: int, seed: int) -> list[Rec
     return positives[:n_pos] + negatives[:n - n_pos]
 
 
-def build_dataset(records: list[Record], processor, tile: int, seed: int):
+def small_validation(records: list[Record], object_px: tuple[float, float], tile: int, seed: int,
+                     out_dir: Path) -> list[Record]:
+    """One fixed mosaic around each validation frame, with or without objects."""
+    positives, negatives = [r for r in records if r.boxes], [r for r in records if not r.boxes]
+    if not positives:
+        return []
+    mosaics = []
+    for i, record in enumerate(records):
+        image, boxes = small_object_mosaic(record, positives, negatives,
+                                           random.Random(f"{seed}-val-{i}"), tile, object_px)
+        path = out_dir / f"mosaic_{i:04d}.png"
+        image.save(path)
+        mosaics.append(Record(path, tile, tile, boxes))
+    return mosaics
+
+
+def build_dataset(records: list[Record], processor, tile: int, seed: int,
+                  small_prob: float = 0.0, small_size: tuple[float, float] = (10.0, 60.0)):
     import torch
     from PIL import Image, ImageEnhance
+
+    positives, negatives = [r for r in records if r.boxes], [r for r in records if not r.boxes]
 
     class TileWindows(torch.utils.data.Dataset):
         epoch = 0
@@ -98,11 +137,16 @@ def build_dataset(records: list[Record], processor, tile: int, seed: int):
             record = records[index]
             # Reseeded per (run, epoch, image): reproducible, and different every epoch.
             rng = random.Random(f"{seed}-{self.epoch}-{index}")
-            crop = sample_crop(record, rng, tile)
-            x0, y0, cw, ch = crop
-            with Image.open(record.image) as image:
-                window = image.convert("RGB").crop((x0, y0, x0 + cw, y0 + ch))
-            boxes = boxes_in_crop(record.boxes, crop)
+            if small_prob and rng.random() < small_prob:
+                window, boxes = small_object_mosaic(record, positives, negatives, rng, tile,
+                                                    small_size)
+                cw = ch = tile
+            else:
+                crop = sample_crop(record, rng, tile)
+                x0, y0, cw, ch = crop
+                with Image.open(record.image) as image:
+                    window = image.convert("RGB").crop((x0, y0, x0 + cw, y0 + ch))
+                boxes = boxes_in_crop(record.boxes, crop)
             if rng.random() < 0.5:
                 window = window.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
                 boxes = [(c, cw - x2, y1, cw - x1, y2) for c, x1, y1, x2, y2 in boxes]
@@ -177,6 +221,10 @@ def main(argv: list[str] | None = None) -> dict:
     print(f"Train: {describe(train_records, id2label)}")
     print(f"Val:   {describe(val_records, id2label)}")
     val_sample = pick_validation_sample(val_records, args.val_images, args.seed)
+    small_size = tuple(args.small_size)
+    small_dir = tempfile.TemporaryDirectory()  # removed when training ends
+    small_val = (small_validation(val_sample, small_size, detector.TILE, args.seed,
+                                  Path(small_dir.name)) if args.small_prob else [])
 
     processor = RTDetrImageProcessor.from_pretrained(args.init, local_files_only=True)
     model = RTDetrForObjectDetection.from_pretrained(
@@ -190,7 +238,8 @@ def main(argv: list[str] | None = None) -> dict:
         [{"params": backbone, "lr": args.lr * 0.1}, {"params": head, "lr": args.lr}],
         weight_decay=args.weight_decay)
 
-    dataset = build_dataset(train_records, processor, detector.TILE, args.seed)
+    dataset = build_dataset(train_records, processor, detector.TILE, args.seed,
+                            args.small_prob, small_size)
     loader = torch.utils.data.DataLoader(
         dataset, batch_size=args.batch_size, shuffle=True, num_workers=args.workers,
         collate_fn=collate, drop_last=True, persistent_workers=False,
@@ -212,16 +261,21 @@ def main(argv: list[str] | None = None) -> dict:
     args.out.mkdir(parents=True, exist_ok=True)
     checkpoint_path = args.out / "last-checkpoint.pt"
     history: list[dict] = []
-    start_epoch, best = 0, {"map50": -1.0, "epoch": None}
+    start_epoch, best = 0, {"score": -1.0, "epoch": None}
+    # What the checkpoint score means; a resumed run must keep comparing like with like.
+    selection = list(small_size) if small_val else None
     if args.resume:
         if not checkpoint_path.exists():
             raise SystemExit(f"--resume given but {checkpoint_path} does not exist.")
         state = torch.load(checkpoint_path, map_location=device, weights_only=False)
+        if state.get("selection", "not recorded") != selection:
+            raise SystemExit("--resume needs the same --small-prob and --small-size as the "
+                             "interrupted run, because they decide how checkpoints are compared.")
         model.load_state_dict(state["model"])
         optimizer.load_state_dict(state["optimizer"])
         scheduler.load_state_dict(state["scheduler"])
         start_epoch, best, history = state["epoch"], state["best"], state["history"]
-        print(f"Resumed after epoch {start_epoch} (best AP50 so far: {best['map50']:.3f}).")
+        print(f"Resumed after epoch {start_epoch} (best score so far: {best['score']:.3f}).")
 
     for epoch in range(start_epoch, args.epochs):
         dataset.epoch = epoch
@@ -255,21 +309,33 @@ def main(argv: list[str] | None = None) -> dict:
 
         predictions = predict(val_sample, processor, model, torch, min_conf=0.05)
         report = summarize(val_sample, predictions, id2label, detector.DEFAULT_CONF)
-        map50 = report["map50"] or 0.0
+        score = report["map50"] or 0.0
+        small_report = None
+        if small_val:
+            small_report = summarize(small_val, predict(small_val, processor, model, torch,
+                                                        min_conf=0.05),
+                                     id2label, detector.DEFAULT_CONF)
+            score = (score + (small_report["map50"] or 0.0)) / 2
         history.append({"epoch": epoch + 1, "train_loss": running / max(seen, 1),
                         "val_map50": report["map50"], "val_map50_95": report["map50_95"],
                         "val_recall": report["recall"],
+                        "small_val_map50": small_report and small_report["map50"],
+                        "small_val_recall": small_report and small_report["recall"],
+                        "score": score,
                         "minutes": round((time.time() - started) / 60, 1)})
         print(f"epoch {epoch + 1} validation ({len(val_sample)} images):")
         print(format_report(report), flush=True)
-        if map50 > best["map50"]:
-            best = {"map50": map50, "epoch": epoch + 1}
+        if small_report:
+            print(f"epoch {epoch + 1} small-object validation ({len(small_val)} mosaics):")
+            print(format_report(small_report), flush=True)
+        if score > best["score"]:
+            best = {"score": score, "epoch": epoch + 1}
             model.save_pretrained(args.out)
             processor.save_pretrained(args.out)
-            print(f"  new best AP50 {map50:.3f}: saved to {args.out}", flush=True)
+            print(f"  new best score {score:.3f}: saved to {args.out}", flush=True)
         torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
                     "scheduler": scheduler.state_dict(), "epoch": epoch + 1, "best": best,
-                    "history": history}, checkpoint_path)
+                    "history": history, "selection": selection}, checkpoint_path)
 
     weights = args.out / "model.safetensors"
     init_weights = args.init / "model.safetensors"
@@ -282,12 +348,13 @@ def main(argv: list[str] | None = None) -> dict:
         "classes": id2label,
         "train": describe(train_records, id2label), "val": describe(val_records, id2label),
         "validation_images_per_epoch": len(val_sample),
+        "small_validation_mosaics": len(small_val),
         "best": best, "history": history,
         "note": "Validation numbers come from the training site and guided checkpoint "
                 "selection. Quote the other-site result from scripts/evaluate.py instead.",
     }
     (args.out / "training_run.json").write_text(json.dumps(run, indent=2), encoding="utf-8")
-    print(f"\nBest epoch {best['epoch']} (validation AP50 {best['map50']:.3f}).")
+    print(f"\nBest epoch {best['epoch']} (validation score {best['score']:.3f}).")
     print(f"Model: {args.out}\nmodel.safetensors SHA-256: {run['model_sha256']}")
     print(f"Next: python scripts/evaluate.py --model {args.out} --data {args.data} "
           f"--split data-ood/val --out {args.out}/eval-ood.json")
