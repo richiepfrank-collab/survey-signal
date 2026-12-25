@@ -1,4 +1,5 @@
 """Tests for the training/evaluation scripts. The end-to-end run uses a tiny random model."""
+import hashlib
 import json
 import random
 import sys
@@ -138,6 +139,87 @@ def test_shrunken_frames_are_packed_per_sequence_with_boxes_moved(tmp_path):
         assert image.getpixel((75, 60))[0] == 120  # the 4th frame's colour, shrunk into place
 
 
+def _marked_frames(tmp_path, n=8, size=(720, 960), object_size=(120, 90)):
+    """Grey PNG frames with one black object each, off-centre so mirroring matters."""
+    records = []
+    for i in range(n):
+        path = tmp_path / f"m{i}.png"
+        image = Image.new("RGB", size, (150, 150, 150))
+        x, y = 40 + 60 * i, 100 + 80 * i
+        image.paste((0, 0, 0), (x, y, x + object_size[0], y + object_size[1]))
+        image.save(path)
+        records.append(Record(path, *size, [(i % 2, float(x), float(y),
+                                             float(x + object_size[0]), float(y + object_size[1]))]))
+    return records
+
+
+def test_small_object_mosaic_boxes_sit_on_the_objects_at_the_requested_size(tmp_path):
+    records = _marked_frames(tmp_path)
+    lengths = []
+    for seed in range(12):
+        # No object-free frames here, so every cell repeats the labelled record, mirrored or not.
+        image, boxes = yolo_data.small_object_mosaic(records[seed % 8], records, [],
+                                                     random.Random(seed), 512, (15, 60))
+        assert image.size == (512, 512) and boxes
+        whole = [b for b in boxes if b[1] > 0 and b[2] > 0 and b[3] < 512 and b[4] < 512]
+        assert whole, "the chosen object must be fully visible"
+        lengths += [max(b[3] - b[1], b[4] - b[2]) for b in whole]
+        dark = image.convert("L").point(lambda v: 255 if v < 75 else 0)
+        for _, x1, y1, x2, y2 in whole:
+            assert dark.getpixel((int((x1 + x2) / 2), int((y1 + y2) / 2))) == 255
+            around = (int(x1) - 3, int(y1) - 3, int(x2) + 4, int(y2) + 4)
+            found = dark.crop(around).getbbox()
+            got = [found[0] + around[0], found[1] + around[1],
+                   found[2] + around[0], found[3] + around[1]]
+            assert got == pytest.approx([x1, y1, x2, y2], abs=2)
+        # Every dark pixel belongs to a labelled object (allowing cut-off ones at the edge).
+        for _, x1, y1, x2, y2 in boxes:
+            dark.paste(0, (int(x1) - 2, int(y1) - 2, int(x2) + 3, int(y2) + 3))
+        inner = dark.crop((60, 60, 452, 452)).getbbox()
+        assert inner is None, f"unlabelled object left in the mosaic (seed {seed})"
+    assert min(lengths) >= 13 and max(lengths) <= 62 and max(lengths) > 2 * min(lengths)
+
+
+def test_small_object_mosaic_is_reproducible_and_never_enlarges(tmp_path):
+    records = _marked_frames(tmp_path, object_size=(20, 12))
+
+    def build(seed):
+        return yolo_data.small_object_mosaic(records[0], records, [], random.Random(seed), 256,
+                                             (40, 60))
+
+    first, second = build(3), build(3)
+    assert first[1] == second[1] and first[0].tobytes() == second[0].tobytes()
+    assert max(b[3] - b[1] for b in first[1]) <= 20  # already smaller than asked: kept as is
+
+
+def test_small_object_mosaic_handles_frames_larger_than_the_tile(tmp_path):
+    records = _marked_frames(tmp_path, n=2)
+    records[0].boxes = [(0, 600.0, 900.0, 640.0, 930.0)]  # bottom right of a 720 x 960 frame
+    for seed in range(20):
+        image, boxes = yolo_data.small_object_mosaic(records[0], records, [],
+                                                     random.Random(seed), 200, (40, 40))
+        assert image.size == (200, 200)
+        assert any(b[3] - b[1] == pytest.approx(40, abs=1) and b[4] - b[2] == pytest.approx(
+            30, abs=1) for b in boxes)
+
+
+def test_small_object_mosaic_adds_no_objects_beyond_the_frame_itself(tmp_path):
+    (tmp_path / "empty").mkdir()
+    positives = _marked_frames(tmp_path)
+    negatives = [Record(r.image, r.width, r.height) for r in _marked_frames(
+        tmp_path / "empty", n=5, object_size=(0, 0))]
+    for seed in range(10):
+        rng = random.Random(seed)
+        image, boxes = yolo_data.small_object_mosaic(positives[seed % 8], positives, negatives,
+                                                     rng, 512, (10, 60))
+        assert len(boxes) == 1 and 9 <= max(boxes[0][3] - boxes[0][1],
+                                            boxes[0][4] - boxes[0][2]) <= 61
+        assert image.convert("L").getextrema()[1] <= 200  # nothing but frame content
+        image, boxes = yolo_data.small_object_mosaic(negatives[0], positives, negatives, rng, 512,
+                                                     (10, 60))
+        assert boxes == [] and image.convert("L").getextrema() == (150, 150)  # full, mine-free
+
+
 def test_operating_point_is_also_reported_per_sequence():
     records = [Record(Path("s1/a.jpg"), 100, 100, [(0, 10.0, 10.0, 30.0, 30.0)]),
                Record(Path("s1/b.jpg"), 100, 100, []),
@@ -182,6 +264,79 @@ def test_training_refuses_the_held_out_site():
                           "--val-split", "data-ood/val"])
 
 
+@pytest.mark.parametrize("bad", [["--small-prob", "1.5"], ["--small-size", "0", "60"],
+                                 ["--small-size", "60", "10"]])
+def test_training_rejects_impossible_small_object_settings(bad):
+    import train
+
+    with pytest.raises(SystemExit):
+        train.parse_args(["--data", "d", "--init", "i", "--out", "o", *bad])
+
+
+def _survey_labels(tmp_path, boxes):
+    image = tmp_path / "survey.png"
+    Image.new("RGB", (300, 200), (150, 120, 90)).save(image)
+    labels = tmp_path / "survey.json"
+    labels.write_text(json.dumps({
+        "image": "survey.png", "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+        "width": 300, "height": 200,
+        "items": [{"cell": f"D{i}", "item": "PFM-1", "type": "mine", "box": box}
+                  for i, box in enumerate(boxes, 1)]}))
+    return labels, image
+
+
+def test_survey_labels_are_tied_to_their_exact_image(tmp_path):
+    labels, image = _survey_labels(tmp_path, [[10, 10, 40, 30], [100, 50, 130, 70]])
+    record, items = evaluate.load_survey_labels(labels, image)
+    assert record.boxes == [(0, 10.0, 10.0, 40.0, 30.0), (0, 100.0, 50.0, 130.0, 70.0)]
+    assert [i["cell"] for i in items] == ["D1", "D2"]
+
+    outside, image = _survey_labels(tmp_path, [[290, 10, 310, 30]])
+    with pytest.raises(SystemExit, match="D1 is not inside"):
+        evaluate.load_survey_labels(outside, image)
+    Image.new("RGB", (300, 200)).save(image)  # same size, other content
+    with pytest.raises(SystemExit, match="is not the image"):
+        evaluate.load_survey_labels(labels, image)
+
+
+def test_item_results_list_what_was_missed_at_the_operating_threshold():
+    items = [{"cell": c, "item": "PFM-1", "type": "mine", "box": b}
+             for c, b in (("D1", [10, 10, 40, 30]), ("D2", [100, 50, 130, 70]),
+                          ("D3", [200, 50, 230, 70]))]
+    predictions = [(7, 0.9, 10, 10, 40, 30), (3, 0.1, 100, 50, 130, 70),  # below the threshold
+                   (1, 0.8, 180, 30, 260, 100)]  # covers D3, far too loosely
+    results = evaluate.item_results(items, predictions, conf=0.15, match_iou=0.5)
+    assert [r["found"] for r in results] == [True, False, False]
+    assert results[1]["best_iou"] == 0 and results[1]["confidence"] is None
+    assert 0 < results[2]["best_iou"] < 0.5
+    assert "1/3   D2, D3" in evaluate.format_items(results)
+    # At equal review effort the threshold does not matter, only the ranking does.
+    assert evaluate.found_by_workload(items, predictions, 0.5, workloads=(1, 2, 3, 4)) == [
+        {"proposals": 1, "confidence": 0.9, "found": 1},
+        {"proposals": 2, "confidence": 0.8, "found": 1},
+        {"proposals": 3, "confidence": 0.1, "found": 2}]
+
+
+def test_committed_drc_labels_describe_the_31_surface_items():
+    path = Path(__file__).resolve().parent.parent / "data" / "drc" / "19-1.json"
+    data = json.loads(path.read_text())
+    assert len({i["cell"] for i in data["items"]}) == len(data["items"]) == 31
+    assert sum(i["item"] == "PFM-1" for i in data["items"]) == 10
+    assert "never training" in data["use"]
+    for item in data["items"]:
+        x1, y1, x2, y2 = item["box"]
+        assert 0 <= x1 < x2 <= data["width"] and 0 <= y1 < y2 <= data["height"]
+        assert 10 < max(x2 - x1, y2 - y1) < 65, item["cell"]  # a hand-held item from 12 m
+
+
+@pytest.mark.parametrize("bad", [[], ["--labels", "l"], ["--data", "d", "--image", "i"],
+                                 ["--data", "d", "--labels", "l", "--image", "i"],
+                                 ["--labels", "l", "--image", "i", "--scale", "0.1"]])
+def test_evaluate_rejects_mixed_up_sources(bad):
+    with pytest.raises(SystemExit):
+        evaluate.main(["--model", "m", *bad])
+
+
 def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     torch = pytest.importorskip("torch")
     transformers = pytest.importorskip("transformers")
@@ -215,6 +370,15 @@ def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     assert (out / "model.safetensors").exists() and (out / "preprocessor_config.json").exists()
     saved = json.loads((out / "training_run.json").read_text())
     assert len(saved["model_sha256"]) == 64 and saved["train"]["images_with_objects"] == 4
+    # Half the samples are shrunken mosaics by default, and checkpoints are scored on both sizes.
+    assert saved["arguments"]["small_prob"] == 0.5 and saved["small_validation_mosaics"] == 4
+    epoch = saved["history"][0]
+    assert epoch["score"] == pytest.approx(((epoch["val_map50"] or 0)
+                                            + (epoch["small_val_map50"] or 0)) / 2)
+    checkpoint = torch.load(out / "last-checkpoint.pt", weights_only=False)
+    assert checkpoint["selection"] == [10.0, 60.0]
+    with pytest.raises(SystemExit, match="same --small-prob"):
+        train.main([*common, "--epochs", "2", "--resume", "--small-prob", "0"])
 
     resumed = train.main([*common, "--epochs", "2", "--resume"])
     assert [h["epoch"] for h in resumed["history"]] == [1, 2]
@@ -233,6 +397,11 @@ def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     assert set(report["per_class"]) == {"Butterfly", "Starfish"}
     assert json.loads((tmp_path / "reports" / "ood.json").read_text())["split"].endswith(
         "data-ood/val")
+
+    labels, image = _survey_labels(tmp_path, [[10, 10, 40, 30], [100, 50, 130, 70]])
+    report = evaluate.main(["--model", str(out), "--labels", str(labels), "--image", str(image),
+                            "--device", "cpu"])
+    assert report["class_agnostic"] and report["objects"] == 2 and len(report["items"]) == 2
 
 
 class _StubConfig:

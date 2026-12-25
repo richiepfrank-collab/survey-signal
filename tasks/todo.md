@@ -459,7 +459,7 @@ a clearly visible 164 px starfish and two ~60 px distant butterflies).
 - **Finding, not fixed yet:** the RT-DETR processor resizes every 1024 px tile
   to 640 × 640, so a 15 px object reaches the model at ~9 px, and partial edge
   tiles are stretched. Fix candidates: 640 px tiles, or keep the aspect ratio and
-  pad. Needs a measured comparison before changing the detector.
+  pad. Needs a measured comparison before changing the detector. (Measured on 2026-12-22; see below.)
 - **Baur et al. 2026 benchmark = DRC Zenodo record 19100554** (same data; the
   paper's Data Availability names that record and the de-mine.com web map).
   Neither 19100554 (27 files: orthomosaics, LiDAR, SAR, EMI, one metal-detector
@@ -475,3 +475,79 @@ a clearly visible 164 px starfish and two ~60 px distant butterflies).
   930). All 288 mine-free frames raised a false alarm. Recorded in
   `models/README.md`; AGENTS.md priority 1 now asks for a `--scale` score and
   the camera-height caveat, and priority 3 reflects the DRC check.
+
+### 2026-12-22 — merge, DRC draft, tile-size comparison (owner: "do 1, draft 2, start 3")
+
+- **PR #3 merged** by the owner's exact approval (merge commit `ff2dfe1`). The
+  `v0.1.0` release could not be created: the release API is refused for this
+  session type, and pushing the tag was cut off every time. A local tag exists.
+  The owner pushes the tag.
+- **DRC request** saved as a Gmail draft. The recipient is left blank because the
+  corresponding author's address is not on the paper page. The owner found the
+  address and sent the request on 2026-12-22. Awaiting a reply; if positions arrive,
+  inspect their format and terms before writing any loader.
+- **`evaluate.py --tile/--overlap`** changes the detector tiling for one run and
+  restores it. Tested; `--scale` mosaics stay 1024 px so both tilings score the
+  same images.
+- **640 px vs 1024 px tiles** (generic model, class-agnostic, 0.15). Recall:
+  36.2% → 60.0% at ~15 px, 67.8% → 76.8% at ~30 px, 89.2% → 88.9% at full size.
+  On full-size frames precision falls from 7.0% to 2.7% (28.9 proposals per frame
+  instead of 11.0), and inference is about 3.5 times slower on CPU. The app default
+  is not changed. Next: score the fine-tuned model at both tilings (added to
+  AGENTS.md priority 1), and decide using real survey imagery.
+
+### 2026-12-25 — survey-sized training and DRC placement tables (owner: "Yes")
+
+Plan:
+
+- [x] `scripts/yolo_data.py`: a tile-sized mosaic of frames shrunk by one factor,
+      chosen so one object spans a random 10–60 px.
+- [x] `scripts/train.py`: `--small-prob` / `--small-size` mix those mosaics into
+      training. Checkpoint choice then also scores a shrunken copy of the
+      validation sample, otherwise it would still favour large objects.
+- [x] Unit tests for scale, box placement and determinism; end-to-end test runs
+      with the option on.
+- [x] `docs/TRAINING.md`: recipe and small-object scoring steps.
+- [x] Correct the repo notes that say the DRC field has no published positions.
+
+Review:
+
+- **An independent review changed the design before commit.** The first version
+  filled mosaics with random frames, objects included. On the real training labels,
+  about 96% of all objects would then have sat in mosaics, a third of them under 10 px, and
+  RT-DETR averages its loss over the objects in a batch, so full-size mines would
+  have barely counted. Filler frames are now object-free, and object-free frames get
+  their own mosaics. Measured on 110 real frames: 0.31 objects per mosaic against
+  0.26 per plain window; lengths 12 / 25 / 57 px (5th / 50th / 95th percentile).
+- **Not verified:** that this improves a trained model. That needs the GPU run.
+- **DRC placement tables found and checked** (`data/DRC_PROVENANCE.md`): the published
+  grid fits image 19-1 and all 31 depth-0 items are visible where the table says.
+- **Preliminary look, not a score:** generic model on 19-1 (Mavic 3E, 12 m) at
+  confidence 0.15, counting an item as found when a box no longer than 170 px covers
+  its centre; centres placed by eye. 1024 px tiles: 22 of 31 items, 4 of 10 PFM-1, 510
+  boxes. 640 px tiles: 26 of 31, 9 of 10 PFM-1, 1,328 boxes. Bare ground was covered
+  2% and 7% of the time. One image; the app default stays at 1024 px.
+- **Next:** draw boxes for the visible items, write the DRC evaluation loader, and
+  score both tilings properly. (Done below.)
+
+## 2026-12-25 — Score real drone imagery, DRC 19-1 (owner: "Yes")
+
+Plan:
+
+- [x] Draw boxes for the 31 depth-0 items without looking at detections; check their
+      sizes against Table 4 and view the overlay.
+- [x] `scripts/evaluate.py --labels --image`: tied to the image's checksum, always
+      class-agnostic, lists found and missed items. Not readable by `train.py`.
+- [x] Score the generic model at 1024 and 640 px tiles; cross-check with a separate script.
+- [x] Record results, limits and the scoring step in the docs.
+- [x] Open a pull request for the branch.
+
+Review:
+
+- **Result:** at confidence 0.15, 16 of 31 items (4 of 10 PFM-1) in 510 proposals with
+  the app's tiles; 21 of 31 (8 of 10) in 1,328 with 640 px tiles.
+- **Correction to the preliminary look above:** the counts there were too generous
+  (a loose hit rule), and the 640 px advantage was mostly extra proposals. At equal
+  review effort neither tiling clearly wins, so the app default stays.
+- **Limits:** one image, one annotator, 31 items. A second annotator and more flights
+  (3-1, 34-1) come next.

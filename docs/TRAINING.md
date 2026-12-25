@@ -54,7 +54,34 @@ python scripts/evaluate.py --model models/rtdetr-r18-suland --data datasets/SULA
     --split data-iid/test --out models/rtdetr-r18-suland/eval-iid-test.json
 python scripts/evaluate.py --model models/rtdetr-r18-suland --data datasets/SULAND_v2 \
     --split data-ood/val --out models/rtdetr-r18-suland/eval-ood.json
+
+# 5. The runs that match the generic baseline in models/README.md: any label may match,
+#    at full size and at survey size (~30 px and ~15 px), with the app's tiles and 640 px tiles
+score() { python scripts/evaluate.py --model models/rtdetr-r18-suland \
+    --data datasets/SULAND_v2 --split data-ood/val --class-agnostic "${@:2}" \
+    --out models/rtdetr-r18-suland/eval-ood-$1.json; }
+score agnostic
+for tile in 1024 640; do
+  score sample1500-tile$tile --sample 1500 --tile $tile
+  score scale0.146-tile$tile --scale 0.146 --tile $tile
+  score scale0.075-tile$tile --scale 0.075 --tile $tile
+done
+
+# 6. Real drone imagery: one DRC survey image with 31 labelled surface items (CC BY 4.0, 61 MB)
+image=19-1_Field2_Mavic3E_RGB_0days.tif
+mkdir -p data/raw/drc
+curl -L -o data/raw/drc/$image https://zenodo.org/api/records/19100554/files/$image/content
+for tile in 1024 640; do
+  python scripts/evaluate.py --model models/rtdetr-r18-suland --labels data/drc/19-1.json \
+      --image data/raw/drc/$image --tile $tile \
+      --out models/rtdetr-r18-suland/eval-drc-19-1-tile$tile.json
+done
 ```
+
+Step 6 is the closest thing here to real use. Compare "Reviewing the top N proposals"
+with the generic baseline in `models/README.md`, not the counts at one confidence:
+two models' confidence values do not mean the same thing. Never train or choose
+checkpoints on this image.
 
 `train.py` expects `datasets/SULAND_v2/data-iid/{train,val}/{images,labels}`.
 If the archives unpack differently, it stops and prints what it found.
@@ -63,6 +90,8 @@ If the archives unpack differently, it stops and prints what it found.
 
 - The log prints images per second. Training images × epochs ÷ that rate is the
   time remaining. To shorten a first run, pass `--epochs 8`.
+- Mosaics take several times longer to prepare than plain windows. If the GPU sits
+  partly idle (`nvidia-smi`), raise `--workers` towards the number of CPU cores.
 - If the machine stops, rerun the same `train.py` command with `--resume`.
 - `--amp` roughly halves memory use and speeds training up; if the loss turns
   into `nan`, the script stops and tells you to drop the flag.
@@ -71,7 +100,7 @@ If the archives unpack differently, it stops and prints what it found.
 
 1. Copy `models/rtdetr-r18-suland/` off the machine **before** terminating it.
    You need `config.json`, `model.safetensors`, `preprocessor_config.json`,
-   `training_run.json`, and the two `eval-*.json` reports. `last-checkpoint.pt`
+   `training_run.json`, and the `eval-*.json` reports. `last-checkpoint.pt`
    is only for resuming and can be left behind.
 2. Record the SHA-256 printed at the end of training in `models/README.md`.
 3. Quote the `data-ood/val` numbers. The validation numbers printed during
@@ -84,6 +113,19 @@ If the archives unpack differently, it stops and prints what it found.
 - **Training windows match inference.** The app detects on 1024-pixel tiles, so
   each training sample is a tile-sized window from a frame, usually one that
   contains an object. Object-free frames are kept as negatives.
+- **Half the samples imitate survey altitude.** SULAND_v2 is close-range footage,
+  so its mines are far larger than in drone imagery: a 12 cm mine is about 38 px
+  long in the DRC's Mavic 3E images flown at 12 m, and smaller from higher up.
+  With `--small-prob 0.5` (the default), half the training samples are mosaics:
+  the frame is shrunk until one of its objects spans 10 to 60 px (`--small-size`),
+  and object-free frames at the same scale fill the rest of the tile. Both kinds of
+  sample therefore hold objects about equally often. RT-DETR's loss is averaged
+  over the objects in a batch, so extra mines in the mosaics would drown out the
+  full-size ones. Pass `--small-prob 0` for full-size windows only. Shrinking a close-up does not
+  reproduce a real drone camera, so confirm on real survey imagery.
+- **The saved checkpoint must do well at both sizes.** Each epoch scores
+  full-size validation frames and a fixed set of such mosaics made from them. The
+  mean of the two AP@0.5 values picks the checkpoint; `training_run.json` lists both.
 - **Evaluation runs the app's detector.** `evaluate.py` calls the same tiled
   inference and seam merging as `minemark serve`, so its numbers describe what
   a reviewer would see.

@@ -32,12 +32,21 @@ labels. That is how the review app uses a detector (any proposal is shown to the
 analyst), and the only fair way to score a model not trained on the dataset's
 classes, such as the generic COCO baseline.
 
+``--labels data/drc/19-1.json --image <orthomosaic>`` scores one hand-labelled
+survey image instead of a split, always class-agnostic, and lists every item as
+found or missed, plus how many are found within the N highest-scoring proposals. Use
+that to compare models or tile sizes at equal review effort: confidence values are not
+comparable between them. The image is not in the repository; its checksum must match. These
+labels are for evaluation only and ``train.py`` cannot read them
+(``data/DRC_PROVENANCE.md``).
+
 Survey-assist only: these scores describe one dataset. They are not evidence
 that the detector finds ordnance elsewhere, and never that ground is safe.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import tempfile
@@ -93,6 +102,55 @@ def shrink_to_mosaics(records: list[Record], scale: float, out_dir: Path,
             canvas.save(path)
             mosaics.append(Record(path, canvas.width, canvas.height, boxes))
     return mosaics
+
+
+def load_survey_labels(labels: Path, image: Path) -> tuple[Record, list[dict]]:
+    """A hand-labelled survey image: its record (one class) and the labelled items."""
+    data = json.loads(labels.read_text(encoding="utf-8"))
+    if hashlib.sha256(image.read_bytes()).hexdigest() != data["sha256"]:
+        raise SystemExit(f"{image} is not the image {labels} was drawn on ({data['image']}, "
+                         f"SHA-256 {data['sha256']}); the boxes would be in the wrong places")
+    for item in data["items"]:
+        x1, y1, x2, y2 = item["box"]
+        if not (0 <= x1 < x2 <= data["width"] and 0 <= y1 < y2 <= data["height"]):
+            raise SystemExit(f"{labels}: the box of {item['cell']} is not inside the image")
+    return (Record(image, data["width"], data["height"],
+                   [(0, *map(float, item["box"])) for item in data["items"]]), data["items"])
+
+
+def item_results(items: list[dict], predictions: list[Prediction], conf: float,
+                 match_iou: float) -> list[dict]:
+    """Whether each labelled item is found at the operating threshold, and by how close a box."""
+    shown = [p for p in predictions if p[1] >= conf]
+    results = []
+    for item in items:
+        overlap, score = max(((_iou(p[2:], tuple(item["box"])), p[1]) for p in shown),
+                             default=(0.0, 0.0))
+        results.append({"cell": item["cell"], "item": item["item"], "type": item["type"],
+                        "found": overlap >= match_iou, "best_iou": round(overlap, 3),
+                        "confidence": round(score, 3) if overlap else None})
+    return results
+
+
+def found_by_workload(items: list[dict], predictions: list[Prediction], match_iou: float,
+                      workloads: tuple[int, ...] = (100, 250, 500, 1000, 2000)) -> list[dict]:
+    """Items found when an analyst reviews only the ``proposals`` highest-scoring boxes."""
+    ranked = sorted(predictions, key=lambda p: p[1], reverse=True)
+    return [{"proposals": n, "confidence": round(ranked[n - 1][1], 3),
+             "found": sum(r["found"] for r in item_results(items, ranked[:n], 0.0, match_iou))}
+            for n in workloads if n <= len(ranked)]
+
+
+def format_items(results: list[dict]) -> str:
+    """Found and missed items, grouped by item name."""
+    groups: dict[str, list[dict]] = {}
+    for result in results:
+        groups.setdefault(f"{result['item']} ({result['type']})", []).append(result)
+    lines = [f"{'item':<44}{'found':>8}  missed cells"]
+    for name, group in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0])):
+        missed = ", ".join(r["cell"] for r in group if not r["found"])
+        lines.append(f"{name:<44}{sum(r['found'] for r in group):>5}/{len(group):<2}  {missed}")
+    return "\n".join(lines)
 
 
 def evenly_spaced(records: list[Record], n: int | None) -> list[Record]:
@@ -298,7 +356,10 @@ def main(argv: list[str] | None = None) -> dict:
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--model", required=True, type=Path, help="local RT-DETR model directory")
-    parser.add_argument("--data", required=True, type=Path, help="dataset root (holds data-iid/)")
+    parser.add_argument("--data", type=Path, help="dataset root (holds data-iid/)")
+    parser.add_argument("--labels", type=Path,
+                        help="score one hand-labelled survey image instead of --data (see above)")
+    parser.add_argument("--image", type=Path, help="the image that --labels describes")
     parser.add_argument("--split", default="data-ood/val",
                         help="split directory under --data (default: the held-out other-site set)")
     parser.add_argument("--out", type=Path, help="write the full report here as JSON")
@@ -320,6 +381,16 @@ def main(argv: list[str] | None = None) -> dict:
                         help="ignore labels: any proposal may match any object (see above)")
     parser.add_argument("--device", default=None, help="cuda, cpu, ... (default: cuda if present)")
     args = parser.parse_args(argv)
+    if (args.data is None) == (args.labels is None):
+        parser.error("give either --data or --labels")
+    if (args.labels is None) != (args.image is None):
+        parser.error("--labels and --image go together")
+    if args.labels and (args.scale or args.sample or args.limit):
+        parser.error("--scale, --sample and --limit apply to --data only")
+    args.class_agnostic = args.class_agnostic or args.labels is not None
+    items: list[dict] = []
+    if args.labels:
+        record, items = load_survey_labels(args.labels, args.image)
 
     import torch
     from transformers import RTDetrForObjectDetection, RTDetrImageProcessor
@@ -327,10 +398,13 @@ def main(argv: list[str] | None = None) -> dict:
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     processor = RTDetrImageProcessor.from_pretrained(args.model, local_files_only=True)
     model = RTDetrForObjectDetection.from_pretrained(args.model, local_files_only=True).to(device)
-    split_dir = args.data / args.split
-    records = evenly_spaced(load_split(split_dir, args.limit), args.sample)
+    if args.labels:
+        split_dir, records, dataset_names = args.image, [record], AGNOSTIC_NAMES
+    else:
+        split_dir = args.data / args.split
+        records = evenly_spaced(load_split(split_dir, args.limit), args.sample)
+        dataset_names = read_class_names(split_dir.parent)
     names = {int(k): str(v) for k, v in model.config.id2label.items()}
-    dataset_names = read_class_names(split_dir.parent)
     if not args.class_agnostic and dataset_names and any(names.get(k) != v for k, v in dataset_names.items()):
         print(f"WARNING: model classes {names} differ from dataset classes {dataset_names}; "
               "scores are matched by class id.", file=sys.stderr)
@@ -356,6 +430,16 @@ def main(argv: list[str] | None = None) -> dict:
                    "class_agnostic": args.class_agnostic,
                    "min_confidence_for_ap": min(args.min_conf, args.conf)})
     print(format_report(report))
+    if items:
+        report["labels"] = str(args.labels)
+        report["items"] = item_results(items, predictions[0], args.conf, args.match_iou)
+        found = report["per_class"][AGNOSTIC_NAMES[0]]
+        print(f"{found['true_positives'] + found['false_positives']} proposals to review")
+        print(format_items(report["items"]))
+        report["found_by_workload"] = found_by_workload(items, predictions[0], args.match_iou)
+        for row in report["found_by_workload"]:
+            print(f"Reviewing the top {row['proposals']} proposals (confidence >= "
+                  f"{row['confidence']}) finds {row['found']} of {len(items)}")
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
