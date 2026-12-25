@@ -2,6 +2,12 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-25 — Compare detectors at equal review effort, not equal confidence.**
+  I reported that 640 px tiles found twice as many butterfly mines at confidence 0.15.
+  They also made 2.6 times as many proposals; with the same number reviewed, most
+  of the advantage disappeared. Rule: compare settings or models by AP or by items found within
+  the top N proposals, and state the proposal count next to any recall.
+
 - **2026-12-25 — "Not published" needs the paper read, not only the data record.**
   I concluded that the DRC field's item positions were unavailable after checking
   the Zenodo files, and had the owner email the author. The dataset's own paper

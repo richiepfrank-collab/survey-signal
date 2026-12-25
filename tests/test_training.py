@@ -1,4 +1,5 @@
 """Tests for the training/evaluation scripts. The end-to-end run uses a tiny random model."""
+import hashlib
 import json
 import random
 import sys
@@ -272,6 +273,70 @@ def test_training_rejects_impossible_small_object_settings(bad):
         train.parse_args(["--data", "d", "--init", "i", "--out", "o", *bad])
 
 
+def _survey_labels(tmp_path, boxes):
+    image = tmp_path / "survey.png"
+    Image.new("RGB", (300, 200), (150, 120, 90)).save(image)
+    labels = tmp_path / "survey.json"
+    labels.write_text(json.dumps({
+        "image": "survey.png", "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+        "width": 300, "height": 200,
+        "items": [{"cell": f"D{i}", "item": "PFM-1", "type": "mine", "box": box}
+                  for i, box in enumerate(boxes, 1)]}))
+    return labels, image
+
+
+def test_survey_labels_are_tied_to_their_exact_image(tmp_path):
+    labels, image = _survey_labels(tmp_path, [[10, 10, 40, 30], [100, 50, 130, 70]])
+    record, items = evaluate.load_survey_labels(labels, image)
+    assert record.boxes == [(0, 10.0, 10.0, 40.0, 30.0), (0, 100.0, 50.0, 130.0, 70.0)]
+    assert [i["cell"] for i in items] == ["D1", "D2"]
+
+    outside, image = _survey_labels(tmp_path, [[290, 10, 310, 30]])
+    with pytest.raises(SystemExit, match="D1 is not inside"):
+        evaluate.load_survey_labels(outside, image)
+    Image.new("RGB", (300, 200)).save(image)  # same size, other content
+    with pytest.raises(SystemExit, match="is not the image"):
+        evaluate.load_survey_labels(labels, image)
+
+
+def test_item_results_list_what_was_missed_at_the_operating_threshold():
+    items = [{"cell": c, "item": "PFM-1", "type": "mine", "box": b}
+             for c, b in (("D1", [10, 10, 40, 30]), ("D2", [100, 50, 130, 70]),
+                          ("D3", [200, 50, 230, 70]))]
+    predictions = [(7, 0.9, 10, 10, 40, 30), (3, 0.1, 100, 50, 130, 70),  # below the threshold
+                   (1, 0.8, 180, 30, 260, 100)]  # covers D3, far too loosely
+    results = evaluate.item_results(items, predictions, conf=0.15, match_iou=0.5)
+    assert [r["found"] for r in results] == [True, False, False]
+    assert results[1]["best_iou"] == 0 and results[1]["confidence"] is None
+    assert 0 < results[2]["best_iou"] < 0.5
+    assert "1/3   D2, D3" in evaluate.format_items(results)
+    # At equal review effort the threshold does not matter, only the ranking does.
+    assert evaluate.found_by_workload(items, predictions, 0.5, workloads=(1, 2, 3, 4)) == [
+        {"proposals": 1, "confidence": 0.9, "found": 1},
+        {"proposals": 2, "confidence": 0.8, "found": 1},
+        {"proposals": 3, "confidence": 0.1, "found": 2}]
+
+
+def test_committed_drc_labels_describe_the_31_surface_items():
+    path = Path(__file__).resolve().parent.parent / "data" / "drc" / "19-1.json"
+    data = json.loads(path.read_text())
+    assert len({i["cell"] for i in data["items"]}) == len(data["items"]) == 31
+    assert sum(i["item"] == "PFM-1" for i in data["items"]) == 10
+    assert "never training" in data["use"]
+    for item in data["items"]:
+        x1, y1, x2, y2 = item["box"]
+        assert 0 <= x1 < x2 <= data["width"] and 0 <= y1 < y2 <= data["height"]
+        assert 10 < max(x2 - x1, y2 - y1) < 65, item["cell"]  # a hand-held item from 12 m
+
+
+@pytest.mark.parametrize("bad", [[], ["--labels", "l"], ["--data", "d", "--image", "i"],
+                                 ["--data", "d", "--labels", "l", "--image", "i"],
+                                 ["--labels", "l", "--image", "i", "--scale", "0.1"]])
+def test_evaluate_rejects_mixed_up_sources(bad):
+    with pytest.raises(SystemExit):
+        evaluate.main(["--model", "m", *bad])
+
+
 def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     torch = pytest.importorskip("torch")
     transformers = pytest.importorskip("transformers")
@@ -332,6 +397,11 @@ def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     assert set(report["per_class"]) == {"Butterfly", "Starfish"}
     assert json.loads((tmp_path / "reports" / "ood.json").read_text())["split"].endswith(
         "data-ood/val")
+
+    labels, image = _survey_labels(tmp_path, [[10, 10, 40, 30], [100, 50, 130, 70]])
+    report = evaluate.main(["--model", str(out), "--labels", str(labels), "--image", str(image),
+                            "--device", "cpu"])
+    assert report["class_agnostic"] and report["objects"] == 2 and len(report["items"]) == 2
 
 
 class _StubConfig:

@@ -528,4 +528,26 @@ Review:
   boxes. 640 px tiles: 26 of 31, 9 of 10 PFM-1, 1,328 boxes. Bare ground was covered
   2% and 7% of the time. One image; the app default stays at 1024 px.
 - **Next:** draw boxes for the visible items, write the DRC evaluation loader, and
-  score both tilings properly.
+  score both tilings properly. (Done below.)
+
+## 2026-12-25 — Score real drone imagery, DRC 19-1 (owner: "Yes")
+
+Plan:
+
+- [x] Draw boxes for the 31 depth-0 items without looking at detections; check their
+      sizes against Table 4 and view the overlay.
+- [x] `scripts/evaluate.py --labels --image`: tied to the image's checksum, always
+      class-agnostic, lists found and missed items. Not readable by `train.py`.
+- [x] Score the generic model at 1024 and 640 px tiles; cross-check with a separate script.
+- [x] Record results, limits and the scoring step in the docs.
+- [x] Open a pull request for the branch.
+
+Review:
+
+- **Result:** at confidence 0.15, 16 of 31 items (4 of 10 PFM-1) in 510 proposals with
+  the app's tiles; 21 of 31 (8 of 10) in 1,328 with 640 px tiles.
+- **Correction to the preliminary look above:** the counts there were too generous
+  (a loose hit rule), and the 640 px advantage was mostly extra proposals. At equal
+  review effort neither tiling clearly wins, so the app default stays.
+- **Limits:** one image, one annotator, 31 items. A second annotator and more flights
+  (3-1, 34-1) come next.

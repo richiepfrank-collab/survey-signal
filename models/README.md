@@ -130,6 +130,43 @@ frames per second). The app's 1024 px default is unchanged. The better choice
 depends on the real ground sample distance and on how much clutter a fine-tuned
 model leaves, so score the fine-tuned model at both tilings before deciding.
 
+### Real drone survey: DRC seeded field, image 19-1 (2026-12-25)
+
+Site 2, DJI Mavic 3E at 12 m, bare soil, 31 items on the surface with hand-drawn
+boxes (`data/drc/19-1.json`; `data/DRC_PROVENANCE.md`). Same generic model,
+class-agnostic, IoU 0.5, `--overlap 128`:
+
+```bash
+python scripts/evaluate.py --model models/rtdetr-r18vd --labels data/drc/19-1.json \
+    --image data/raw/drc/19-1_Field2_Mavic3E_RGB_0days.tif --tile 1024   # and 640
+```
+
+| Tiles | Items found at 0.15 | PFM-1 found | Proposals | Precision | AP50 |
+|---|---|---|---|---|---|
+| 1024 (the app) | 16 of 31 | 4 of 10 | 510 | 3.1% | 3.8 |
+| 640 | 21 of 31 | 8 of 10 | 1,328 | 1.6% | 2.4 |
+
+640 px tiles look better at a fixed confidence only because they propose more. At
+equal review effort neither wins clearly (items found, with PFM-1 in brackets):
+
+| Highest-scoring proposals reviewed | 1024 px tiles | 640 px tiles |
+|---|---|---|
+| 250 | 11 (3) | 8 (5) |
+| 500 | 16 (4) | 14 (6) |
+| 1,000 | 21 (6) | 19 (8) |
+| 2,000 | 25 (9) | 23 (8) |
+
+Reading: on real survey imagery the generic model misses about half the surface
+items at the app's default threshold, including six of ten butterfly mines, and
+about 97 of 100 proposals are not an item. Failures at 1024 px include PFM-1 (D1 to D5,
+D10), a riot grenade, a drill round, an M42 and two other projectiles.
+About 85 of the 490 or so false proposals sit on a white row marker, which a real
+minefield would not have.
+
+Limits: one image, one flight, one soil type, 31 items; a difference of two or three
+items means little. The boxes were drawn by one annotator, and exclude shadows. False
+proposals include flags, survey targets and ground outside the seeded grid.
+
 ## Fine-tuned model
 
 Produced by `scripts/train.py` (see [docs/TRAINING.md](../docs/TRAINING.md)). Fill this in
@@ -143,4 +180,5 @@ from `training_run.json` and the evaluation reports after each training run.
 | `model.safetensors` SHA-256 | _not yet trained_ |
 | Code commit | _from `training_run.json`_ |
 | Held-out result (`data-ood/val`) | _AP50, recall, missed objects, false-alarm rate_ |
+| Real drone survey (DRC 19-1) | _items and PFM-1 found within the top 500 and 1,000 proposals, AP50_ |
 | Known failure cases | _summarise `worst_images` from `eval-ood.json`_ |

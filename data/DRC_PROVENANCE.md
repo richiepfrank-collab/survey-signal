@@ -45,7 +45,16 @@ the image, so do not use it.
 
 **Status: usable for evaluation, not for training.** The three sites hold the same
 items in the same layout, so training on any of them would spoil the only real
-survey-altitude test. Before quoting a score:
+survey-altitude test.
+
+**Labelled: image `19-1`** (`data/drc/19-1.json`, 2026-12-25). Boxes were drawn by eye
+around the 31 depth-0 items at four times magnification with no model boxes shown,
+without shadows but with the grenade levers and the M42's ribbon. Apart from
+those, box lengths agree with Table 4 to within about 2 cm. One annotator, not yet
+checked by a second. The file records the image's SHA-256 and `scripts/evaluate.py`
+refuses any other image. Scores: `models/README.md`.
+
+For any further image:
 
 - Draw boxes around the visible items; the tables give cells, and item centres
   lie up to about 35 cm from their marker.
