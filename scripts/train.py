@@ -227,9 +227,12 @@ def main(argv: list[str] | None = None) -> dict:
                                   Path(small_dir.name)) if args.small_prob else [])
 
     processor = RTDetrImageProcessor.from_pretrained(args.init, local_files_only=True)
+    # Without a prior, transformers starts the new class heads at 1 / (classes + 1): one query in
+    # three for two classes, which makes the first losses enormous. 0.01 is the RT-DETR default.
     model = RTDetrForObjectDetection.from_pretrained(
         args.init, local_files_only=True, num_labels=len(id2label), id2label=id2label,
         label2id={v: k for k, v in id2label.items()}, ignore_mismatched_sizes=True,
+        initializer_bias_prior_prob=0.01,
     ).to(device)
 
     backbone = [p for n, p in model.named_parameters() if "backbone" in n and p.requires_grad]

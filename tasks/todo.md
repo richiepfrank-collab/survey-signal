@@ -576,3 +576,19 @@ Review:
   a spending limit while the repository was briefly private. The merged tree is identical
   to the commit that passed on the PR. All 62 tests pass locally. The owner made the
   repository public again the same day, so the training guide needs no sign-in step.
+
+## 2026-12-25 — Check the GPU guide before the owner rents a machine
+
+- [x] `docs/TRAINING.md` installed `.[train]` only, so step 6 (GeoTIFF scoring) would have
+      stopped after the training run. Reproduced with rasterio hidden; the guide now installs
+      `.[train,geotiff]`, checks the GPU, and rehearses 50 steps before the full run.
+- [x] Listed both dataset archives remotely: folder layout and image counts match
+      `train.py` (22,756 train, 2,836 validation, 3,743 test, 4,436 held out).
+- [x] Rehearsed `train.py` on 32 real SULAND_v2 images (CPU). The first losses were about
+      1,500: with two classes, transformers starts the class heads at a 1-in-3 prior.
+      Setting RT-DETR's usual 0.01 prior brings that to about 22; a test checks it is set.
+- [x] Scored the rehearsal model on image 19-1 through the GeoTIFF path: it runs.
+
+Review: 62 tests pass and `ruff` is clean. Not covered here: CUDA itself, speed, and memory
+use, which the guide's 50-step rehearsal checks on the rented machine. The smaller starting
+loss should help early training; whether it changes the final score has not been measured.

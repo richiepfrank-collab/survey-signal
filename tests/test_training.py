@@ -372,6 +372,8 @@ def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     assert run["best"]["epoch"] == 1 and len(run["history"]) == 1
     assert run["classes"] == {0: "Butterfly", 1: "Starfish"}
     assert (out / "model.safetensors").exists() and (out / "preprocessor_config.json").exists()
+    # New class heads must start near "no object", or the first losses are enormous.
+    assert json.loads((out / "config.json").read_text())["initializer_bias_prior_prob"] == 0.01
     saved = json.loads((out / "training_run.json").read_text())
     assert len(saved["model_sha256"]) == 64 and saved["train"]["images_with_objects"] == 4
     # Half the samples are shrunken mosaics by default, and checkpoints are scored on both sizes.
