@@ -642,7 +642,7 @@ loss should help early training; whether it changes the final score has not been
 - [x] Short free trial on the CPU, scored beside the generic model on the gravel flight, the
       Binghamton dry-grass tiles, and both DRC images (the sand tiles turned out not to count).
 - [x] Independent review of the builder, the comparison and the text; fix what it found.
-- [ ] Second free trial on the corrected set with another seed, choosing on PFM-1 alone.
+- [x] Second free trial on the corrected set with another seed, choosing on PFM-1 alone.
 - [ ] Size filter in the app, from the ground sample distance, with a count of what it hides.
 - [ ] Decide on a paid run from that result (owner; cost shown first).
 
@@ -657,4 +657,6 @@ loss should help early training; whether it changes the final score has not been
   half the checkpoint score (`train.py --select-class`).
 - A 4 to 80 cm size filter cuts the generic model's proposals by about a third on 3-1 without hiding
   a labelled item.
+- Second trial: PFM-1 in 3-1 within 1,000 proposals 15 of 18 against 1, other items 70 of 113
+  against 80; still no gain on dry grass. Detections viewed by eye this time before reporting.
 - Not done: a check on mines from another source.

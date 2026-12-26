@@ -327,6 +327,39 @@ crops of the DRC mines, which are greener than the training ones, so the DRC ima
 fully blind test of that choice. The Binghamton lawn tiles are left out because they are the
 training flights, and the sand tiles because their mines are pasted copies of the training ones.
 
+### Second trial, on the corrected set (2026-12-26): the PFM-1 gain holds
+
+Same length and settings on the set as fixed after review (labels at photo edges, no black gaps
+in mosaics), with `--seed 1` and `--select-class PFM-1`; epoch 2 of 4 kept. SHA-256
+`fa5533769d4b1b4be7a1588f9882df701c2242a070a9069fe0f8ae84ac9d5d44`; not published. Generic model /
+first trial / second trial, 1024 px tiles:
+
+| Imagery | Proposals reviewed | PFM-1 | Other items |
+|---|---|---|---|
+| DRC 3-1 (18 PFM-1, 113 others) | best 500 | 0 / 6 / **13** | **58** / 38 / 55 |
+| | best 1,000 | 1 / 9 / **15** | **80** / 52 / 70 |
+| | best 2,000 | 3 / 11 / **16** | **99** / 71 / 87 |
+| DRC 19-1 (10 PFM-1, 21 others) | best 500 | 4 / 8 / 8 | 12 / 13 / 13 |
+| | best 1,000 | 6 / 8 / **9** | 15 / 15 / **18** |
+| | best 2,000 | 9 / 8 / 10 | 16 / 18 / 18 |
+| Binghamton dry grass (57 PFM-1) | 1 per tile | 27 / 29 / 27 | |
+| | 2 and 5 per tile | 35 / 36 / 40, 44 / 43 / 46 | |
+
+AP50, class-agnostic: 3-1 15.4 / 8.9 / 18.2; 19-1 3.8 / 5.5 / 9.3; dry grass 8.1 / 17.1 / 14.3.
+
+- **Two models side by side cost little.** Reviewing the best 500 of each, 1,000 in all, finds 13 PFM-1
+  and 81 other items in 3-1, against 1 and 80 for the best 1,000 of the generic model alone. With the
+  4 to 80 cm filter: 14 and 92, against 2 and 95.
+- The boxes on all 18 PFM-1 in 3-1 were viewed: the 16 found are real, tightly boxed mines. The strongest
+  false alarms there are paper row labels, sticks and pale debris.
+- Still no gain on dry grass, and still not usable as it is: at 0.15 it finds 10 of 131 and 1 of 31
+  DRC items, so the app's cut-off would hide nearly everything.
+- The two trials differ by 9 and 15 PFM-1 in 3-1. Set, seed and chosen epoch all changed, so the
+  cause is unknown; expect such swings from short runs. Its validation score peaked at epoch 2, so
+  longer training may not help by itself.
+- The limits of the first trial apply: same research group, probably the same kind of
+  inert mines, and DRC images that are no longer fully blind.
+
 ## Fine-tuned model (2026-12-25): do not use
 
 **This model is worse than the generic baseline where it matters.** On the two real drone
