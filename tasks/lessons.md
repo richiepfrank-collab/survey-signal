@@ -2,6 +2,10 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-26 — Run the tests with the command CI uses.** All tests passed here with
+  `python -m pytest`, then one failed on GitHub, which runs plain `pytest`: only the first puts the
+  project folder on the import path. Rule: before pushing, run `pytest -q`, as `AGENTS.md` says.
+
 - **2026-12-26 — Have the fixes from a review reviewed too, and test them with requests that fail.**
   I fixed a false "Every candidate has been reviewed" by letting only the newest list refresh count.
   When that newest request failed, the good list was thrown away and the same false message came

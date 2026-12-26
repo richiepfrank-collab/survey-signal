@@ -1,5 +1,6 @@
 """Smoke tests: pipeline math that must not silently break."""
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -588,7 +589,9 @@ def test_both_detectors_run_on_every_tile_and_scoring_uses_only_one(tmp_path, mo
     import torch
     from PIL import Image
 
-    from scripts import evaluate
+    # As the other test files do: plain `pytest`, unlike `python -m pytest`, omits the repo root.
+    monkeypatch.syspath_prepend(Path(__file__).resolve().parent.parent / "scripts")
+    import evaluate
 
     path = tmp_path / "frame.png"
     Image.new("RGB", (300, 200)).save(path)
