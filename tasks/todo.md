@@ -660,3 +660,19 @@ loss should help early training; whether it changes the final score has not been
 - Second trial: PFM-1 in 3-1 within 1,000 proposals 15 of 18 against 1, other items 70 of 113
   against 80; still no gain on dry grass. Detections viewed by eye this time before reporting.
 - Not done: a check on mines from another source.
+
+## 2026-12-26 — Three longer runs on the drone-view set (rented GPU, approved: up to 3 hours, under $3)
+
+Fixed before any result was seen:
+
+- Three runs that differ only in the seed (1, 2, 3): 50 epochs, `--select-class PFM-1`, other settings
+  default. Checkpoints are chosen on the gravel flight and empty garden only.
+- Main result: the chosen checkpoint of each run, all three reported, never just the best one.
+  Second: the final epoch of each run, because the choice rests on 14 mines and is noisy.
+- Compared with the generic model at equal review effort (best 500, 1,000 and 2,000) on DRC 3-1 and
+  19-1, on dry grass per tile, and at the app's 0.15 cut-off. Not on the lawn or sand tiles.
+- Worth shipping beside the generic model only if all three runs find more PFM-1 in 3-1 within
+  1,000 proposals and are no worse on 19-1 and dry grass.
+
+- [ ] Rent, train, score, download, delete the machine, remove its address from the allowed hosts
+- [ ] Look at the detections by eye before reporting them
