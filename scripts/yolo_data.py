@@ -175,13 +175,16 @@ def small_object_mosaic(record: Record, positives: list[Record], negatives: list
     for x, y in cells:
         is_record = (x, y) == (x0, y0)
         source = record if is_record else rng.choice(fillers)
-        size = max(1, round(source.width * scale)), max(1, round(source.height * scale))
+        # A frame smaller than the record is stretched to fill its cell: a black gap would mark
+        # out the samples built around larger frames.
+        size = (max(cell_w, round(source.width * scale)), max(cell_h, round(source.height * scale)))
+        fx, fy = size[0] / source.width, size[1] / source.height
         if source.image not in frames:
             with Image.open(source.image) as image:
                 image.draft("RGB", size)  # JPEGs decode straight to a reduced size: much faster
                 frames[source.image] = image.convert("RGB").resize(size, Image.Resampling.LANCZOS)
         frame = frames[source.image]
-        placed = [(c, x1 * scale, y1 * scale, x2 * scale, y2 * scale)
+        placed = [(c, x1 * fx, y1 * fy, x2 * fx, y2 * fy)
                   for c, x1, y1, x2, y2 in source.boxes]
         if not is_record and rng.random() < 0.5:
             frame = frame.transpose(Image.Transpose.FLIP_LEFT_RIGHT)

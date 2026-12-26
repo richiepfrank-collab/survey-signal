@@ -42,6 +42,14 @@ VAL_BACKGROUND = "Freiham"  # this garden, on every date, is kept for validation
 PHOTO_MM_PER_PX = 120 / 46  # a PFM-1 is about 120 mm long and 46 px in these photos
 MAX_SHIFT = 400  # smaller than half a photo, so the centred item is never mirrored into view
 MIN_SOLIDITY = 0.78
+# Items cut by the photo's edge that Dataset 9 leaves out (found by viewing every photo).
+UNLABELLED: dict[str, Box] = {
+    "SplitDataset_2019_12_19_261961_bers": (0, 990, 401, 1032, 428),
+    "SplitDataset_2019_12_19_378482_nhvw": (0, 993, 398, 1032, 426),
+    "SplitDataset_2019_12_19_280715_ghkt": (1, 1004, 911, 1032, 946),
+    "SplitDataset_2019_12_19_878994_fflu": (1, 0, 605, 62, 640),
+    "SplitDataset_2019_12_19_910109_tuiv": (1, 0, 605, 62, 640),
+}
 FORBIDDEN = {"drc", "data-ood"}
 
 
@@ -75,6 +83,7 @@ def load_photos(photos: Path, labels: Path) -> list[tuple[str, Record]]:
     out = []
     for stem in sorted(images):
         flight, boxes = read_voc(files[stem])
+        boxes += [UNLABELLED[stem]] if stem in UNLABELLED else []
         with Image.open(images[stem]) as image:
             out.append((flight, Record(images[stem], *image.size, boxes)))
     return out
@@ -94,6 +103,17 @@ def shifted_window(image: Image.Image, boxes: list[Box], dx: int, dy: int,
     window = Image.fromarray(padded[y0:y0 + tile, x0:x0 + tile])
     return window, boxes_in_crop([(c, x1 + pad, y1 + pad, x2 + pad, y2 + pad)
                                   for c, x1, x2, y1, y2 in moved], (x0, y0, tile, tile))
+
+
+def random_shift(record: Record, rng: random.Random) -> tuple[int, int]:
+    """A shift that never mirrors at an edge where an item is cut off: the item and its mirror
+    image would merge into a shape that does not exist."""
+    def pick(lows: list[float], highs: list[float], size: int) -> int:
+        low = 0 if any(v <= 3 for v in lows) else -MAX_SHIFT
+        high = 0 if any(v >= size - 3 for v in highs) else MAX_SHIFT
+        return rng.randint(low, high)
+    return (pick([b[1] for b in record.boxes], [b[3] for b in record.boxes], record.width),
+            pick([b[2] for b in record.boxes], [b[4] for b in record.boxes], record.height))
 
 
 def foreground(patch: np.ndarray, ring: np.ndarray, threshold: float = 4.0) -> np.ndarray:
@@ -266,8 +286,7 @@ def build(photos: Path, labels: Path, backgrounds: dict[str, Path], out: Path,
             counts["val_real"] += 1
             continue
         save(out, "train", name, image, record.boxes)
-        window, boxes = shifted_window(image, record.boxes, rng.randint(-MAX_SHIFT, MAX_SHIFT),
-                                       rng.randint(-MAX_SHIFT, MAX_SHIFT))
+        window, boxes = shifted_window(image, record.boxes, *random_shift(record, rng))
         save(out, "train", f"{name}_shifted", window, boxes)
         counts["train_real"] += 2
         labelled += len(record.boxes)

@@ -74,6 +74,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                         "imitate survey altitude (0 turns this off)")
     p.add_argument("--small-size", type=float, nargs=2, default=(10.0, 60.0),
                    metavar=("MIN", "MAX"), help="object length in those mosaics, in tile pixels (log-uniform)")
+    p.add_argument("--select-class", metavar="NAME",
+                   help="choose the checkpoint on this class's AP@0.5 alone (default: the mean "
+                        "over classes, in which a class with few objects counts as much)")
     p.add_argument("--steps-per-epoch", type=int,
                    help="cap optimiser steps per epoch (default: one window per training image)")
     p.add_argument("--limit", type=int, help="use only the first N images of each split")
@@ -118,6 +121,11 @@ def small_validation(records: list[Record], object_px: tuple[float, float], tile
         image.save(path)
         mosaics.append(Record(path, tile, tile, boxes))
     return mosaics
+
+
+def selection_score(report: dict, class_name: str | None) -> float:
+    """AP@0.5 of one class, or the mean over classes."""
+    return (report["per_class"][class_name]["ap50"] if class_name else report["map50"]) or 0.0
 
 
 def build_dataset(records: list[Record], processor, tile: int, seed: int,
@@ -217,6 +225,8 @@ def main(argv: list[str] | None = None) -> dict:
     if class_ids != list(range(len(class_ids))):
         raise SystemExit(f"Class ids must be 0..N-1 without gaps, found {class_ids}.")
     id2label = {i: names.get(i) or DEFAULT_NAMES.get(i, f"class_{i}") for i in class_ids}
+    if args.select_class and args.select_class not in id2label.values():
+        raise SystemExit(f"--select-class must be one of {sorted(id2label.values())}.")
     print(f"Classes: {id2label}")
     print(f"Train: {describe(train_records, id2label)}")
     print(f"Val:   {describe(val_records, id2label)}")
@@ -267,13 +277,15 @@ def main(argv: list[str] | None = None) -> dict:
     start_epoch, best = 0, {"score": -1.0, "epoch": None}
     # What the checkpoint score means; a resumed run must keep comparing like with like.
     selection = list(small_size) if small_val else None
+    if args.select_class:
+        selection = [selection, args.select_class]
     if args.resume:
         if not checkpoint_path.exists():
             raise SystemExit(f"--resume given but {checkpoint_path} does not exist.")
         state = torch.load(checkpoint_path, map_location=device, weights_only=False)
         if state.get("selection", "not recorded") != selection:
-            raise SystemExit("--resume needs the same --small-prob and --small-size as the "
-                             "interrupted run, because they decide how checkpoints are compared.")
+            raise SystemExit("--resume needs the same --small-prob, --small-size and "
+                             "--select-class as the interrupted run, because they decide how checkpoints are compared.")
         model.load_state_dict(state["model"])
         optimizer.load_state_dict(state["optimizer"])
         scheduler.load_state_dict(state["scheduler"])
@@ -312,13 +324,13 @@ def main(argv: list[str] | None = None) -> dict:
 
         predictions = predict(val_sample, processor, model, torch, min_conf=0.05)
         report = summarize(val_sample, predictions, id2label, detector.DEFAULT_CONF)
-        score = report["map50"] or 0.0
+        score = selection_score(report, args.select_class)
         small_report = None
         if small_val:
             small_report = summarize(small_val, predict(small_val, processor, model, torch,
                                                         min_conf=0.05),
                                      id2label, detector.DEFAULT_CONF)
-            score = (score + (small_report["map50"] or 0.0)) / 2
+            score = (score + selection_score(small_report, args.select_class)) / 2
         history.append({"epoch": epoch + 1, "train_loss": running / max(seen, 1),
                         "val_map50": report["map50"], "val_map50_95": report["map50_95"],
                         "val_recall": report["recall"],

@@ -2,11 +2,18 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-26 — Enlarge the test objects and compare them with the training ones before quoting a
+  score.** I told the owner a trial found 47 of 51 mines on sand it had never seen. A reviewer
+  enlarged them: they were cut-outs pasted onto sand, mostly the same pictures of mines as in the
+  training photos. I had already published a score on them as a real survey. Rule: before using
+  any dataset as a test, view its objects at full zoom, and match them against the training objects.
+
 - **2026-12-26 — Check a suspected artefact in a second dataset before writing it down.**
   I recorded the white dot on the Binghamton mines as a possible giveaway added by the
-  photographers. It is on every PFM-1 in the DRC images too, so it is part of the mine. Rule: before
-  calling a visual feature an artefact, or designing training around removing it, look at the same
-  object in another source.
+  photographers. It is on every PFM-1 in the DRC images too, always in the same place, so it is
+  probably part of the mine; both sets come from one research group, so that is not proof. Rule:
+  before calling a visual feature an artefact, look at the same object in another source,
+  ideally from a different group.
 
 - **2026-12-25 — A validation score from the training site cannot approve a model.**
   Validation AP50 reached about 75 over a three-hour run and I reported it as going well. On the

@@ -60,6 +60,14 @@ def test_shifted_window_boxes_follow_the_items_and_their_mirror_images(dx, dy):
     assert left.sum() < 400  # at most an item cut off by the window's edge
 
 
+def test_photos_are_never_mirrored_where_an_item_is_cut_off():
+    record = yolo_data.Record(Path("x"), 1032, 1033, [(0, 990.0, 401.0, 1032.0, 428.0),
+                                                      (1, 300.0, 0.0, 340.0, 30.0)])
+    shifts = [bds.random_shift(record, random.Random(i)) for i in range(200)]
+    assert max(dx for dx, _ in shifts) <= 0 and min(dx for dx, _ in shifts) < -300
+    assert min(dy for _, dy in shifts) >= 0 and max(dy for _, dy in shifts) > 300
+
+
 def test_shift_too_large_for_the_photo_is_an_error():
     with pytest.raises(ValueError, match="too large"):
         bds.shifted_window(_photo([], size=600), [], 400, 0)
@@ -115,6 +123,10 @@ def test_labels_must_pair_up_and_name_known_items(tmp_path):
     (labels / "b.xml").write_text(_voc("0", []))
     with pytest.raises(ValueError, match="do not pair up"):
         bds.load_photos(photos, labels)
+    known, missed = next(iter(bds.UNLABELLED.items()))
+    for folder, name in ((photos, "a.png"), (labels, "b.xml")):
+        (folder / name).rename(folder / (known + Path(name).suffix))
+    assert bds.load_photos(photos, labels)[0][1].boxes == [missed]
     (labels / "b.xml").write_text(_voc("0", [("Teapot", 1, 1, 9, 9)]))
     with pytest.raises(ValueError, match="unknown item"):
         bds.read_voc(labels / "b.xml")

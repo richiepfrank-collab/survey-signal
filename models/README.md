@@ -211,29 +211,28 @@ strings and paper labels, which may attract or distract a detector.
 
 ### Real drone survey: Binghamton PFM-1 tiles (2026-12-26)
 
-1,015 tiles from six drone flights over lawn, dry grass and sand (source and limits:
-`data/README.md`), after removing 118 blank and 145 repeated tiles: 159 PFM-1 boxes, about 45 px
-long. Same model and matching as above, class-agnostic, confidence 0.15:
+674 tiles from four drone flights over lawn and dry grass (source and limits: `data/README.md`),
+after removing blank and repeated tiles: 108 PFM-1 boxes, about 45 px long. Same model and
+matching as above, class-agnostic, confidence 0.15:
 
 | Ground | PFM-1 found, tiles as supplied | PFM-1 found, app scale | Proposals per tile |
 |---|---|---|---|
 | Lawn | 44 of 51 | 43 of 51 | 3.8 |
 | Dry grass | 44 of 57 | 37 of 57 | 5.2 |
-| Sand | 25 of 51 | 21 of 51 | 3.8 |
-| All | **113 of 159** | **101 of 159** | 4.3 |
+| Both | **88 of 108** | **80 of 108** | 4.5 |
 
 "App scale" places each tile that holds a mine on a 1024 px canvas, because the supplied tiles (664 to 993 px) are
-magnified more than the app's 1024 px windows. AP50 is 6.7 and precision 3.3% (about 30 proposals
-per real item, casings included); 843 of 850 empty tiles raise a false alarm. Reviewing the best 1,015
-proposals, one per tile on average, finds 61 of the 159.
+magnified more than the app's 1024 px windows. AP50 is 8.4 and precision 3.6%; 550 of 556 empty
+tiles raise a false alarm. Reviewing the best 674 proposals, one per tile on average, finds 49 of
+the 108. Repeat flights probably show the same mines, so 108 boxes are not 108 independent mines.
 
-Reading: the generic model finds far more PFM-1 here than in the DRC images (6 of 28), so its result
-depends heavily on the ground. It is worst on sand, where the mines blend in. Repeat flights
-probably show the same mines, so 159 boxes are not 159 independent mines. (An earlier version of
-this note called the white dot on most mines a possible giveaway. It is on all 28 PFM-1 in the DRC
-images too, always at the middle of one side, so it is most likely the metal end of the fuse.)
+**Correction (2026-12-26): the two sand flights do not count.** This section first reported 113 of
+159, with 25 of 51 on sand, "where the mines blend in". Enlarged, the sand mines are cut-outs pasted
+onto photos of sand: jagged outlines, no shadows, and mostly the very same pictures of mines as in
+Datasets 8 and 9 below. They are neither a real survey nor independent of anything trained on
+those datasets, so they are left out here and must not be used as a test.
 
-The fine-tuned model below finds **0 of 159** on the same tiles, even at a 0.01 cut-off.
+The fine-tuned model of 2026-12-25 finds **none** of these mines, even at a 0.01 cut-off.
 
 ### Real drone survey: Binghamton lawn, rubble and gravel photos (2026-12-26)
 
@@ -258,12 +257,75 @@ Limits:
 - Centring is not what makes them easy: with each photo rolled so that the item lands at a random
   place, 141 of 149 PFM-1 and 31 of 34 casings are still found (gravel: 8 of 14 and 1 of 4).
 - The three lawn flights show the same layout, and so do the three stony-soil flights: roughly 60
-  distinct PFM-1 placements, not 149. The lawn flights are probably those in the tiles above.
+  distinct PFM-1 placements, not 149. The lawn flights are the ones in the tiles above: all 47
+  lawn mines that could be compared match a mine here almost pixel for pixel.
 - Recall on lawn and stony soil is already near the ceiling, so these photos cannot show that a new
-  model finds more there. Fewer false alarms, the gravel flight, the sand and dry-grass tiles and the
-  DRC images can.
+  model finds more there. Fewer false alarms, the gravel flight, the dry-grass tiles and the DRC
+  images can.
 
 The fine-tuned model below finds **none** of the 183 centred items, even at a 0.01 cut-off.
+
+### A size filter helps the generic model for free (2026-12-26)
+
+Many false alarms are far too big or too small to be ordnance. Keeping only proposals whose longer
+side is 4 to 80 cm on the ground, limits set beforehand and not tuned, gives (1024 px tiles):
+
+| Image | Proposals at 0.15 | PFM-1 / other items in the best 500 | in the best 1,000 | in the best 2,000 |
+|---|---|---|---|---|
+| 3-1, no filter | 1,325 | 0 / 58 | 1 / 80 | 3 / 99 |
+| 3-1, 4 to 80 cm | **889** | 1 / **75** | 2 / **95** | 7 / 102 |
+| 19-1, no filter | 510 | 4 / 12 | 6 / 15 | 9 / 16 |
+| 19-1, 4 to 80 cm | **379** | 5 / 13 | 7 / 15 | 9 / 16 |
+
+All labelled items in both images are 5 to 57 cm long. The app does not do this yet. It needs a
+known ground sample distance, and anything it hides must be counted and shown on request, because
+larger ordnance exists.
+
+## Short trial on the drone-view set (2026-12-26): promising for PFM-1, not a usable model
+
+A 47-minute CPU run on the set from `scripts/build_drone_set.py` (`data/README.md`), to find out
+whether a longer run is worth paying for: 600 steps of 4 images, 2 images per training photo on
+average, `--warmup-steps 50`, other settings default, epoch 4 of 4 kept. SHA-256
+`5775e02f49214b97f9c154e4693f2357ad509e63db0e7dd5c3a27b79d255cdd7`; not published.
+
+At the app's 0.15 it finds 0 of 31 and 2 of 131 DRC items and no dry-grass PFM-1, because its
+confidence values are very low. The models are therefore compared at equal review effort, 1024 px
+tiles, generic model first, trial second:
+
+| Imagery | Proposals reviewed | PFM-1 | Other items |
+|---|---|---|---|
+| DRC 3-1 (18 PFM-1, 113 others) | best 500 | 0 / **6** | **58** / 38 |
+| | best 1,000 | 1 / **9** | **80** / 52 |
+| | best 2,000 | 3 / **11** | **99** / 71 |
+| DRC 19-1 (10 PFM-1, 21 others) | best 500 | 4 / **8** | 12 / 13 |
+| | best 1,000 | 6 / 8 | 15 / 15 |
+| | best 2,000 | 9 / 8 | 16 / 18 |
+| Binghamton dry grass (57 PFM-1, 354 tiles) | 0.5 per tile | 18 / **23** | |
+| | 1, 2 and 5 per tile | 27 / 29, 35 / 36, 44 / 43 | |
+
+With the 4 to 80 cm size filter on both models, 3-1 becomes 1 / 9 PFM-1 and 75 / 49 others in the best
+500, and 2 / 11 and 95 / 70 in the best 1,000. AP50, class-agnostic, generic / trial: 3-1 15.4 / 8.9; 19-1
+3.8 / 5.5; dry grass 8.1 / 17.1; the validation photos (gravel flight and empty garden) 3.4 / 11.1.
+
+Reading:
+
+- **It finds more PFM-1 in 3-1 for the same review effort** than the generic model at either tile
+  size (best 1,000: 9, against 1 at 1024 px and 3 at 640 px). An independent rerun with separate
+  matching code gave the same counts, and randomly shifted boxes hit none.
+- **On dry grass there is no clear gain** beyond the first half-proposal per tile, and in 19-1 the
+  lead is gone by 2,000 proposals.
+- **It gives up other ordnance:** 28% to 35% fewer other items in 3-1, though none lost in 19-1. A
+  trained version would have to run beside the generic model, not replace it.
+- It is under-trained: AP50 is only 39 on its own real training photos. Whether more training
+  helps or starts to memorise about 46 mine placements is not known.
+
+Limits: the clear gain rests on 18 mines in one image. All these mines come from the same research
+group, so the DRC mines may be the very objects in the training photos: this shows new sites, not
+new mines. All of them, in training and test, have the same white dot, and whether the model
+depends on it was not tested. The random colours of the pasted mines were added after looking at
+crops of the DRC mines, which are greener than the training ones, so the DRC images are no longer a
+fully blind test of that choice. The Binghamton lawn tiles are left out because they are the
+training flights, and the sand tiles because their mines are pasted copies of the training ones.
 
 ## Fine-tuned model (2026-12-25): do not use
 

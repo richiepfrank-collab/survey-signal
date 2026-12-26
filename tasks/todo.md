@@ -621,8 +621,8 @@ loss should help early training; whether it changes the final score has not been
 - [x] Check the Binghamton licence: all 24 records are CC BY 4.0, but the March 2020 and April
       2021 flights in the GitHub copy are not among them.
 - [x] Get Datasets 8 and 9 (labelled grass and rubble) through a browser (owner; human check).
-- [x] Score the generic model on the Binghamton tiles (CPU, no GPU cost): 113 of 159 PFM-1, or
-      101 at the app's scale; the fine-tuned model finds none (`models/README.md`).
+- [x] Score the generic model on the Binghamton tiles (CPU, no GPU cost): 88 of 108 real PFM-1, or
+      80 at the app's scale (first recorded as 113 of 159, with pasted sand mines); the fine-tuned model finds none (`models/README.md`).
 - [x] Build a small training set, holding out one real background for choosing checkpoints
       (next section).
 
@@ -639,6 +639,22 @@ loss should help early training; whether it changes the final score has not been
 - [x] Look for unlabelled mines among the strongest false alarms.
 - [x] `scripts/build_drone_set.py` with tests: shifted real photos, pasted items, empty ground;
       gravel flight and one garden held out for choosing checkpoints.
-- [ ] Short free trial on the CPU, scored beside the generic model on the gravel flight, the
-      Binghamton dry-grass and sand tiles, and both DRC images.
+- [x] Short free trial on the CPU, scored beside the generic model on the gravel flight, the
+      Binghamton dry-grass tiles, and both DRC images (the sand tiles turned out not to count).
+- [x] Independent review of the builder, the comparison and the text; fix what it found.
+- [ ] Second free trial on the corrected set with another seed, choosing on PFM-1 alone.
+- [ ] Size filter in the app, from the ground sample distance, with a count of what it hides.
 - [ ] Decide on a paid run from that result (owner; cost shown first).
+
+### Review
+
+- Trial against the generic model within 1,000 proposals on DRC 3-1: PFM-1 9 of 18 against 1, other
+  items 52 of 113 against 80. No clear gain on dry grass. Details and limits: `models/README.md`.
+- **Corrected:** the sand tiles hold pasted copies of the training mines. The trial's 47 of 51 there is
+  void, and the generic model's Binghamton result is 88 of 108, not 113 of 159.
+- The review also found, now fixed with tests: five unlabelled items at photo edges, black lines
+  in shrunken training mosaics that mostly marked photos with a mine, and four casings carrying
+  half the checkpoint score (`train.py --select-class`).
+- A 4 to 80 cm size filter cuts the generic model's proposals by about a third on 3-1 without hiding
+  a labelled item.
+- Not done: a check on mines from another source.
