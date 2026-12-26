@@ -135,6 +135,8 @@ def score_real_queries_only(model) -> None:
     removes them from every decoder layer's loss except the last, where they win the matching
     because they start next to the answer. The real queries, the only ones used for detection,
     are then all taught "no object", and confidence falls the longer the training runs.
+    Fixed upstream in 5.18.0 (huggingface/transformers#48528); this project uses 4.x, and slicing
+    twice is harmless.
     """
     original = model.loss_function
 

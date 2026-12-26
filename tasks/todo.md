@@ -685,3 +685,18 @@ Fixed before any result was seen:
   model on dry grass in two of three runs, and fewer other items. The tables are in `models/README.md`.
 - Confidence fell even on the training photos, which ruled out memorising, my first explanation.
 - Cost $1.78 for about two hours, including 54 idle minutes after the session restarted.
+
+## 2026-12-26 — Rescoring the paid models without their spoiled layer
+
+Only the last decoder layer carries the loss fault: in run 1 the layer before it gives a median
+confidence of 0.94 on training items and 0.89 on the gravel flight, against 0.03 and 0.02. Dropping
+the last layer gives an ordinary two-layer RT-DETR that the app can load.
+
+Fixed before any DRC or dry-grass result was seen:
+
+- Per run, keep the saved epoch (first choice or final) with the higher PFM-1 AP50 on the gravel flight
+  and garden, full size and shrunken averaged. Report all three runs.
+- Same comparison and same pass mark as above. This is a second look at the same test images, so a
+  pass needs confirming on imagery not used so far.
+
+- [ ] Choose, score, view the detections by eye
