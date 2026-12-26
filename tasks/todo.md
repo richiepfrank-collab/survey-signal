@@ -674,5 +674,14 @@ Fixed before any result was seen:
 - Worth shipping beside the generic model only if all three runs find more PFM-1 in 3-1 within
   1,000 proposals and are no worse on 19-1 and dry grass.
 
-- [ ] Rent, train, score, download, delete the machine, remove its address from the allowed hosts
-- [ ] Look at the detections by eye before reporting them
+- [x] Rent, train, score, download, delete the machine, remove its address from the allowed hosts
+- [x] Find out why confidence fell during training: a fault in the library's loss, now fixed in
+      `scripts/train.py` with a test
+- [ ] Free trial with the fix and otherwise the settings of the second trial
+
+### Review
+
+- Fails the pass mark: PFM-1 in 3-1 within 1,000 proposals 9, 5 and 7 against 2, but worse than the generic
+  model on dry grass in two of three runs, and fewer other items. The tables are in `models/README.md`.
+- Confidence fell even on the training photos, which ruled out memorising, my first explanation.
+- Cost $1.78 for about two hours, including 54 idle minutes after the session restarted.

@@ -360,7 +360,43 @@ AP50, class-agnostic: 3-1 15.4 / 8.9 / 18.2; 19-1 3.8 / 5.5 / 9.3; dry grass 8.1
 - The limits of the first trial apply: same research group, probably the same kind of
   inert mines, and DRC images that are no longer fully blind.
 
+### Three longer runs (2026-12-26): not better, and trained with a fault
+
+50 epochs on a rented RTX 4090 ($1.78 in all), batch 8, `--select-class PFM-1`, seeds 1, 2 and 3; plan
+and pass mark written down beforehand (`tasks/todo.md`). Chosen epochs 7, 8 and 10. Each cell is
+generic model / run 1 / run 2 / run 3, 1024 px tiles:
+
+| Imagery | Proposals reviewed | PFM-1 | Other items |
+|---|---|---|---|
+| DRC 3-1 (18 PFM-1, 113 others) | best 500 | 0 / 6 / 2 / 6 | 58 / 37 / 40 / 14 |
+| | best 1,000 | 2 / 9 / 5 / 7 | 81 / 47 / 53 / 26 |
+| | best 2,000 | 3 / 10 / 5 / 8 | 99 / 66 / 65 / 31 |
+| DRC 19-1 (10 PFM-1, 21 others) | best 500 | 4 / 4 / 4 / 7 | 12 / 9 / 12 / 7 |
+| | best 1,000 | 6 / 7 / 6 / 8 | 15 / 14 / 13 / 10 |
+| | best 2,000 | 9 / 9 / 8 / 9 | 16 / 18 / 15 / 14 |
+| Binghamton dry grass (57 PFM-1) | 1 per tile | 27 / 24 / 31 / 24 | |
+| | 2 and 5 per tile | 34, 44 / 30, 39 / 34, 41 / 31, 36 | |
+
+(The generic model's counts differ by one here and there from the tables above: these come from a
+GPU run.) **They fail the pass mark:** more PFM-1 in 3-1, but fewer on dry grass and fewer other
+items. At 0.15 they find 0 to 2 of 131 items in 3-1. The final epochs are far worse: 0, 1 and 0 PFM-1
+in the best 1,000 of 3-1.
+
+**The fault.** Confidence fell during training even on the training photos: median 0.12 on their labelled
+items at the chosen epoch of run 1, 0.03 at its last. That is not memorising. In training, RT-DETR also
+decodes noisy copies of the labels; transformers 4.57.6 removes them from every decoder layer's loss
+except the last. There they win the matching (9 of 9 items in a test batch), so the real queries, the
+only ones used for detection, are taught "no object". `scripts/train.py` now removes them
+(`score_real_queries_only`), with a test that fails without the fix.
+
+**Every model trained here before the fix has this fault:** the SULAND_v2 model below, both short
+trials, and these three. Their results stand as measured, but they do not show what this training
+data can do.
+
 ## Fine-tuned model (2026-12-25): do not use
+
+> Trained with the loss fault described above, found on 2026-12-26. How much of its failure comes from
+> that is not known until it is retrained.
 
 **This model is worse than the generic baseline where it matters.** On the two real drone
 images it finds none of the 28 PFM-1, even with the confidence cut-off lowered to 0.002. Keep `models/rtdetr-r18vd` as the
