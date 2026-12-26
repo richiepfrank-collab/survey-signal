@@ -701,7 +701,8 @@ Fixed before any DRC or dry-grass result was seen:
 
 - [x] Choose, score, view the detections by eye
 - [x] Finish the free trial with the fixed training (next section)
-- [ ] Do the same rescoring for the SULAND_v2 model
+- [x] Do the same rescoring for the SULAND_v2 model: still 0 PFM-1 at 0.15, so its training photos, not
+      the fault, are the main reason it fails on survey imagery
 
 ### Review
 

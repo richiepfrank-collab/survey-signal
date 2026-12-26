@@ -441,8 +441,10 @@ SHA-256 of the two-layer models, not published: run 1 `a15bc3d22d189beb691003257
 
 ## Fine-tuned model (2026-12-25): do not use
 
-> Trained with the loss fault described above, found on 2026-12-26. How much of its failure comes from
-> that is not known until it is retrained.
+> Trained with the loss fault described above, found on 2026-12-26. The fault does not explain its
+> failure on survey imagery: without the spoiled layer it still finds 0 PFM-1 at 0.15 in DRC 3-1, 19-1 and
+> the dry-grass tiles. Among all its proposals down to 0.01 it finds 3 of 18 in 3-1 and 5 of 10 in 19-1.
+> Retraining with the fix was not tried.
 
 **This model is worse than the generic baseline where it matters.** On the two real drone
 images it finds none of the 28 PFM-1, even with the confidence cut-off lowered to 0.002. Keep `models/rtdetr-r18vd` as the
