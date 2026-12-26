@@ -1,0 +1,163 @@
+"""Tests for the drone-view training set builder, on synthetic photos."""
+import json
+import random
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw
+
+pytest.importorskip("rasterio")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import build_drone_set as bds
+import yolo_data
+
+GROUND, MINE, LEAF = (110, 120, 100), (225, 180, 140), (200, 60, 40)
+
+
+def _photo(boxes, size=1032, seed=0, leaf=None):
+    noise = np.random.default_rng(seed).normal(0, 4, (size, size, 3))
+    image = Image.fromarray(np.clip(np.array(GROUND) + noise, 0, 255).astype(np.uint8))
+    draw = ImageDraw.Draw(image)
+    for x1, y1, x2, y2 in boxes:
+        draw.ellipse((x1, y1, x2 - 1, y2 - 1), fill=MINE)
+    if leaf:
+        draw.ellipse(leaf, fill=LEAF)
+    return image
+
+
+def _voc(flight, items):
+    objects = "".join(
+        f"<object><name>{n}</name><bndbox><xmin>{x1}</xmin><ymin>{y1}</ymin><xmax>{x2}</xmax>"
+        f"<ymax>{y2}</ymax></bndbox></object>" for n, x1, y1, x2, y2 in items)
+    return f"<annotation><origin>/data/{flight}.png</origin>{objects}</annotation>"
+
+
+def _mine_pixels(image, box):
+    """Share of the box centre that has the mine's colour."""
+    x1, y1, x2, y2 = box
+    cx, cy, rx, ry = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 5, (y2 - y1) / 5
+    patch = np.asarray(image.crop((int(cx - rx), int(cy - ry), int(cx + rx) + 1,
+                                   int(cy + ry) + 1))).astype(int)
+    return (np.abs(patch - MINE).max(2) < 25).mean()
+
+
+@pytest.mark.parametrize("dx,dy", [(0, 0), (400, -400), (-317, 250)])
+def test_shifted_window_boxes_follow_the_items_and_their_mirror_images(dx, dy):
+    items = [(495, 500, 540, 530), (60, 700, 105, 730), (900, 40, 930, 85)]
+    image = _photo(items)
+    window, boxes = bds.shifted_window(image, [(0, *b) for b in items], dx, dy)
+    assert window.size == (1024, 1024)
+    centre = [b for b in boxes if abs((b[1] + b[3]) / 2 - (513.5 - dx)) < 1
+              and abs((b[2] + b[4]) / 2 - (511 - dy)) < 1]
+    assert len(centre) == 1  # the centred item is there once, where the shift puts it
+    assert all(_mine_pixels(window, b[1:]) == 1 for b in boxes if b[3] - b[1] > 25)
+    # Nothing mine-coloured is left without a box.
+    left = np.abs(np.asarray(window).astype(int) - MINE).max(2) < 10
+    for _, x1, y1, x2, y2 in boxes:
+        left[int(y1) - 1:int(y2) + 2, int(x1) - 1:int(x2) + 2] = False
+    assert left.sum() < 400  # at most an item cut off by the window's edge
+
+
+def test_shift_too_large_for_the_photo_is_an_error():
+    with pytest.raises(ValueError, match="too large"):
+        bds.shifted_window(_photo([], size=600), [], 400, 0)
+
+
+def test_cut_out_keeps_the_item_and_drops_the_ground():
+    cut = bds.cut_out(_photo([(500, 500, 546, 530)]), (497, 497, 549, 533), 0)
+    alpha = np.asarray(cut.pixels.getchannel("A"))
+    assert alpha[alpha.shape[0] // 2, alpha.shape[1] // 2] == 255 and alpha[0, 0] == 0
+    assert 0.85 < (alpha > 127).sum() / (np.pi * 23 * 15) < 1.15
+    assert bds.cut_out(_photo([]), (497, 497, 549, 533), 0) is None  # nothing stands out
+    assert bds.cut_out(_photo([]), (2, 2, 40, 40), 0) is None  # too close to the edge
+
+
+def test_pasted_boxes_are_tight_scaled_and_apart():
+    cut = bds.cut_out(_photo([(500, 500, 546, 530)]), (500, 500, 546, 530), 0)
+    canvas, rng, taken = Image.new("RGB", (1024, 1024)), random.Random(1), []
+    boxes = [bds.paste(canvas, cut, 0.5, rng, taken) for _ in range(8)]
+    changed = np.asarray(canvas).max(2) > 40
+    for cls, x1, y1, x2, y2 in boxes:
+        assert cls == 0 and 12 < max(x2 - x1, y2 - y1) < 28
+        assert changed[int(y1):int(y2), int(x1):int(x2)].mean() > 0.4
+        changed[int(y1) - 2:int(y2) + 2, int(x1) - 2:int(x2) + 2] = False
+    assert not changed.any()
+
+
+def test_tint_recolours_the_body_but_not_the_white_fuse_end():
+    pixels = np.array([[[200.0, 160, 120], [245, 245, 245]]])
+    out = [bds.tint(pixels, random.Random(i)).astype(int) for i in range(20)]
+    assert all((o[0, 1] == 245).all() for o in out)
+    assert max(o[0, 0, 0] for o in out) - min(o[0, 0, 0] for o in out) > 30
+
+
+def test_ground_is_blurred_only_when_items_are_enlarged():
+    noise = np.random.default_rng(0).integers(0, 255, (256, 256, 3), "uint8")
+    ground = Image.fromarray(noise)
+    assert bds.match_sharpness(ground, 0.6) is ground
+    blurred = bds.match_sharpness(ground, 1.5)
+    assert blurred.size == ground.size and np.asarray(blurred).std() < 0.8 * noise.std()
+
+
+def test_leaves_become_clutter_but_labelled_items_do_not():
+    image = _photo([(500, 500, 546, 530)], leaf=(200, 200, 240, 225))
+    found = bds.distractors(image, [(0, 500, 500, 546, 530)])
+    assert len(found) == 1 and found[0].cls is None
+    assert len(bds.distractors(image, [])) == 2
+
+
+def test_labels_must_pair_up_and_name_known_items(tmp_path):
+    photos, labels = tmp_path / "p", tmp_path / "l"
+    photos.mkdir(), labels.mkdir()
+    _photo([]).save(photos / "a.png")
+    (labels / "b.xml").write_text(_voc("0", []))
+    with pytest.raises(ValueError, match="do not pair up"):
+        bds.load_photos(photos, labels)
+    (labels / "b.xml").write_text(_voc("0", [("Teapot", 1, 1, 9, 9)]))
+    with pytest.raises(ValueError, match="unknown item"):
+        bds.read_voc(labels / "b.xml")
+
+
+def test_build_keeps_validation_apart_and_refuses_final_tests(tmp_path):
+    import rasterio
+    from rasterio.transform import from_origin
+
+    photos, labels, munich = tmp_path / "p", tmp_path / "l", tmp_path / "munich"
+    for folder in (photos, labels, munich):
+        folder.mkdir()
+    for flight in ("0", "3", "6_Test"):
+        boxes = [(493, 501, 539, 531), (100, 120, 190, 150)]
+        _photo(boxes, seed=len(flight), leaf=(700, 700, 740, 725)).save(photos / f"f{flight}.png")
+        (labels / f"f{flight}.xml").write_text(
+            _voc(flight, [("PFM-1", *boxes[0]), ("KSF Casing", *boxes[1])]))
+    for name, value, dtype in (("Stadtacker", 90, "int32"), ("Freiham", 160, "uint8")):
+        with rasterio.open(munich / f"{name}.tif", "w", driver="GTiff", width=1300, height=1200,
+                           count=3, dtype=dtype, crs="EPSG:25832",
+                           transform=from_origin(690000, 5335000, 0.005, 0.005)) as out:
+            out.write(np.full((3, 1200, 1300), value, dtype))
+
+    out = tmp_path / "set"
+    summary = bds.build(photos, labels, {"munich": munich}, out, pasted=4, empty=3, val_empty=2)
+    assert summary["counts"] == {"train_real": 4, "train_pasted": 4, "train_empty": 3,
+                                 "val_real": 1, "val_empty": 2}
+    assert summary == json.loads((out / "manifest.json").read_text())
+    train, val = yolo_data.load_split(out / "train"), yolo_data.load_split(out / "val")
+    assert not [r for r in train if "6_Test" in str(r.image)]
+    assert sorted(r.image.parent.name for r in val) == ["empty", "empty", "flight6_Test"]
+    assert yolo_data.read_class_names(out) == dict(enumerate(bds.CLASSES))
+    pasted = [r for r in train if r.image.parent.name == "pasted"]
+    assert all(r.boxes for r in pasted)
+    # A 46 px item at 2.6 mm per pixel is about 24 px on a 5 mm background.
+    longest = [max(b[3] - b[1], b[4] - b[2]) for r in pasted for b in r.boxes if b[0] == 0]
+    assert longest and all(17 < v < 31 for v in longest)
+    # Validation's garden is lighter than the training garden, and never shows up in training.
+    shade = {r.image.parent.name: np.median(np.asarray(Image.open(r.image))) for r in train}
+    assert shade["pasted"] == shade["empty"] == 90
+
+    with pytest.raises(ValueError, match="not empty"):
+        bds.build(photos, labels, {"munich": munich}, out)
+    with pytest.raises(ValueError, match="final-test"):
+        bds.build(photos, labels, {"munich": tmp_path / "DRC"}, tmp_path / "other")

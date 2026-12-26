@@ -620,13 +620,25 @@ loss should help early training; whether it changes the final score has not been
 - [x] Record the shortlist in `data/README.md`.
 - [x] Check the Binghamton licence: all 24 records are CC BY 4.0, but the March 2020 and April
       2021 flights in the GitHub copy are not among them.
-- [ ] Get Datasets 8 and 9 (labelled grass and rubble) through a browser (owner; human check).
+- [x] Get Datasets 8 and 9 (labelled grass and rubble) through a browser (owner; human check).
 - [x] Score the generic model on the Binghamton tiles (CPU, no GPU cost): 113 of 159 PFM-1, or
       101 at the app's scale; the fine-tuned model finds none (`models/README.md`).
-- [ ] Build a small training set, holding out one real background for choosing checkpoints.
+- [x] Build a small training set, holding out one real background for choosing checkpoints
+      (next section).
 
 ### Review
 
 - No ready-made multi-site set exists among the sources reached; about a dozen hosts were blocked.
 - Checked directly: all 1,278 Binghamton label files were counted and labelled tiles from all six
   flights viewed. The licences come from the dataset pages, except where the table says unclear.
+
+## 2026-12-26 — Labelled lawn, rubble and gravel photos, and a drone-view training set
+
+- [x] Read Datasets 8 and 9 from the owner's Drive; pair photos with labels; view boxes per flight.
+- [x] Score the generic model per ground, with the items centred and moved to random places.
+- [x] Look for unlabelled mines among the strongest false alarms.
+- [x] `scripts/build_drone_set.py` with tests: shifted real photos, pasted items, empty ground;
+      gravel flight and one garden held out for choosing checkpoints.
+- [ ] Short free trial on the CPU, scored beside the generic model on the gravel flight, the
+      Binghamton dry-grass and sand tiles, and both DRC images.
+- [ ] Decide on a paid run from that result (owner; cost shown first).

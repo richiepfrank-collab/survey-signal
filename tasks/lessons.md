@@ -2,6 +2,12 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-26 — Check a suspected artefact in a second dataset before writing it down.**
+  I recorded the white dot on the Binghamton mines as a possible giveaway added by the
+  photographers. It is on every PFM-1 in the DRC images too, so it is part of the mine. Rule: before
+  calling a visual feature an artefact, or designing training around removing it, look at the same
+  object in another source.
+
 - **2026-12-25 — A validation score from the training site cannot approve a model.**
   Validation AP50 reached about 75 over a three-hour run and I reported it as going well. On the
   held-out site the model then found a third of the mines, and on real drone images no butterfly

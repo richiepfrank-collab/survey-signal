@@ -228,11 +228,42 @@ per real item, casings included); 843 of 850 empty tiles raise a false alarm. Re
 proposals, one per tile on average, finds 61 of the 159.
 
 Reading: the generic model finds far more PFM-1 here than in the DRC images (6 of 28), so its result
-depends heavily on the ground. It is worst on sand, where the mines blend in. The rate may be
-flattering: most of these mines have a white dot beside them. Repeat flights probably show the
-same mines, so 159 boxes are not 159 independent mines.
+depends heavily on the ground. It is worst on sand, where the mines blend in. Repeat flights
+probably show the same mines, so 159 boxes are not 159 independent mines. (An earlier version of
+this note called the white dot on most mines a possible giveaway. It is on all 28 PFM-1 in the DRC
+images too, always at the middle of one side, so it is most likely the metal end of the fuse.)
 
 The fine-tuned model below finds **0 of 159** on the same tiles, even at a 0.01 cut-off.
+
+### Real drone survey: Binghamton lawn, rubble and gravel photos (2026-12-26)
+
+Datasets 8 and 9 of the same university series: 183 photos of about 1032 x 1032 px from seven
+flights, each centred on one item (149 PFM-1, about 46 px long, and 34 casings). The middle 1024 px
+of each photo was scored as one app tile, class-agnostic, confidence 0.15:
+
+| Ground | Photos | PFM-1 found | Casings found | Proposals per photo |
+|---|---|---|---|---|
+| Lawn (3 flights) | 85 | 69 of 71 | 14 of 14 | 5.0 |
+| Bare, stony soil (3 flights, "rubble") | 80 | 64 of 64 | 16 of 16 | 5.0 |
+| Gravel with weeds (1 flight) | 18 | **10 of 14** | 3 of 4 | 2.1 |
+| All | 183 | 143 of 149 | 33 of 34 | 4.7 |
+
+Only the centred item of each photo counts here. About one proposal in four is a labelled item. The
+strongest 126 of the 469 mine-sized false alarms were viewed: nearly all are fallen leaves, with
+some acorns and stones, and none is an unlabelled mine.
+
+Limits:
+
+- Every photo was cut around an item, so these rates say nothing about empty ground.
+- Centring is not what makes them easy: with each photo rolled so that the item lands at a random
+  place, 141 of 149 PFM-1 and 31 of 34 casings are still found (gravel: 8 of 14 and 1 of 4).
+- The three lawn flights show the same layout, and so do the three stony-soil flights: roughly 60
+  distinct PFM-1 placements, not 149. The lawn flights are probably those in the tiles above.
+- Recall on lawn and stony soil is already near the ceiling, so these photos cannot show that a new
+  model finds more there. Fewer false alarms, the gravel flight, the sand and dry-grass tiles and the
+  DRC images can.
+
+The fine-tuned model below finds **none** of the 183 centred items, even at a 0.01 cut-off.
 
 ## Fine-tuned model (2026-12-25): do not use
 
