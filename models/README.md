@@ -1,7 +1,8 @@
 # Local model artifacts
 
 Model binaries are never committed. Survey Signal loads only a local model directory
-supplied through `MINEMARK_MODEL`; it never downloads weights while serving.
+supplied through `MINEMARK_MODEL` (and, optionally, an experimental second one through
+`MINEMARK_SECOND_MODEL`); it never downloads weights while serving.
 
 ## Staged baseline
 
@@ -277,9 +278,9 @@ side is 4 to 80 cm on the ground, limits set beforehand and not tuned, gives (10
 | 19-1, no filter | 510 | 4 / 12 | 6 / 15 | 9 / 16 |
 | 19-1, 4 to 80 cm | **379** | 5 / 13 | 7 / 15 | 9 / 16 |
 
-All labelled items in both images are 5 to 57 cm long. The app does not do this yet. It needs a
-known ground sample distance, and anything it hides must be counted and shown on request, because
-larger ordnance exists.
+All labelled items in both images are 5 to 57 cm long. The app offers this as "Only 4–80 cm": off
+by default, applied only where the ground sample distance is measured, and always counting what it
+hides, because larger ordnance exists.
 
 ## Short trial on the drone-view set (2026-12-26): promising for PFM-1, not a usable model
 
@@ -360,7 +361,157 @@ AP50, class-agnostic: 3-1 15.4 / 8.9 / 18.2; 19-1 3.8 / 5.5 / 9.3; dry grass 8.1
 - The limits of the first trial apply: same research group, probably the same kind of
   inert mines, and DRC images that are no longer fully blind.
 
+### Three longer runs (2026-12-26): not better, and trained with a fault
+
+50 epochs on a rented RTX 4090 ($1.78 in all), batch 8, `--select-class PFM-1`, seeds 1, 2 and 3; plan
+and pass mark written down beforehand (`tasks/todo.md`). Chosen epochs 7, 8 and 10. Each cell is
+generic model / run 1 / run 2 / run 3, 1024 px tiles:
+
+| Imagery | Proposals reviewed | PFM-1 | Other items |
+|---|---|---|---|
+| DRC 3-1 (18 PFM-1, 113 others) | best 500 | 0 / 6 / 2 / 6 | 58 / 37 / 40 / 14 |
+| | best 1,000 | 2 / 9 / 5 / 7 | 81 / 47 / 53 / 26 |
+| | best 2,000 | 3 / 10 / 5 / 8 | 99 / 66 / 65 / 31 |
+| DRC 19-1 (10 PFM-1, 21 others) | best 500 | 4 / 4 / 4 / 7 | 12 / 9 / 12 / 7 |
+| | best 1,000 | 6 / 7 / 6 / 8 | 15 / 14 / 13 / 10 |
+| | best 2,000 | 9 / 9 / 8 / 9 | 16 / 18 / 15 / 14 |
+| Binghamton dry grass (57 PFM-1) | 1 per tile | 27 / 24 / 31 / 24 | |
+| | 2 and 5 per tile | 34, 44 / 30, 39 / 34, 41 / 31, 36 | |
+
+(The generic model's counts differ by one here and there from the tables above: these come from a
+GPU run.) **They fail the pass mark:** more PFM-1 in 3-1, but fewer on dry grass and fewer other
+items. At 0.15 they find 0 to 2 of 131 items in 3-1. The final epochs are far worse: 0, 1 and 0 PFM-1
+in the best 1,000 of 3-1.
+
+**The fault.** Confidence fell during training even on the training photos: median 0.12 on their labelled
+items at the chosen epoch of run 1, 0.03 at its last. That is not memorising. In training, RT-DETR also
+decodes noisy copies of the labels; transformers 4.57.6 removes them from every decoder layer's loss
+except the last. There they win the matching (9 of 9 items in a test batch), so the real queries, the
+only ones used for detection, are taught "no object". `scripts/train.py` now removes them
+(`score_real_queries_only`), with a test that fails without the fix.
+
+**Every model trained here before the fix has this fault:** the SULAND_v2 model below, both short
+trials, and these three. Their results stand as measured, but they do not show what this training
+data can do.
+
+### The same three runs without the spoiled layer (2026-12-26)
+
+The fault affects only the last of the three decoder layers. The layer before it is sound: in run 1 its
+median confidence is 0.94 on training items and 0.89 on the gravel flight, against 0.03 and 0.02. Dropping
+the last layer leaves an ordinary two-layer RT-DETR that the app can load. For each run the final epoch
+scored best on the gravel flight and garden (PFM-1 AP50 82 to 90 full size, 32 to 35 shrunken), so that is
+the one scored here. That rule was written down first, but it is a second look at the same test images.
+
+At the app's 0.15 cut-off, 1024 px tiles:
+
+| Imagery | | Generic | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|---|---|
+| DRC 3-1 | proposals | 1,326 | 185 | 166 | 264 |
+| | PFM-1 of 18 / others of 113 | 2 / 85 | 6 / 10 | 7 / 10 | 4 / 10 |
+| DRC 19-1 | proposals | 508 | 260 | 208 | 215 |
+| | PFM-1 of 10 / others of 21 | 4 / 12 | 7 / 1 | 7 / 3 | 7 / 4 |
+| Dry grass, 354 tiles | proposals per tile | 5.2 | 0.35 | 0.41 | 0.35 |
+| | PFM-1 of 57 | 44 | 29 | 19 | 23 |
+| | empty tiles with a false alarm, of 288 | 283 | 65 | 90 | 66 |
+
+At equal review effort, generic / run 1 / run 2 / run 3:
+
+| Imagery | Proposals reviewed | PFM-1 | Other items |
+|---|---|---|---|
+| DRC 3-1 | best 500 | 0 / 7 / 7 / 5 | 58 / 13 / 16 / 13 |
+| | best 1,000 | 2 / 11 / 8 / 6 | 81 / 20 / 20 / 15 |
+| DRC 19-1 | best 500 | 4 / 7 / 7 / 9 | 12 / 1 / 5 / 6 |
+| | best 1,000 | 6 / 7 / 9 / 9 | 15 / 2 / 7 / 7 |
+| Dry grass | 0.5 per tile | 18 / 31 / 19 / 26 | |
+| | 1 per tile | 27 / 32 / 24 / 31 | |
+| | 2 and 5 per tile | 34, 44 / 34, 38 / 27, 31 / 36, 40 | |
+
+- **As a second detector for PFM-1 it is useful but not proven.** Adding all its proposals to the generic
+  model's at 0.15 raises PFM-1 in 3-1 from 2 to 6 to 8 of 18 and in 19-1 from 4 to 8 of 10, for 139 to 240 more
+  proposals per image; on dry grass from 44 to 46 to 48 of 57. Reviewing as many more of the generic
+  model's own proposals instead finds 2 and 6 PFM-1, but about 10 more other items in 3-1.
+- **It still fails the pass mark:** run 2 finds fewer PFM-1 on dry grass at 1 per tile, and at 5 per tile all
+  three are behind the generic model.
+- **It finds little else.** It cannot replace the generic model.
+- It misses 11 to 14 of the 18 PFM-1 in 3-1 at 0.15. Run 1's detections were viewed: the hits are real,
+  tightly boxed mines; the strongest false alarms are torn paper labels, pale stones and clods.
+- Longer training did help once the fault is out of the way: the final epoch beats the earlier one in
+  all three runs. The limits listed under the first trial still apply.
+
+SHA-256 of the two-layer models, not published: run 1 `a15bc3d22d189beb6910032577a5c6295ca3fa1e1b442de40e5c1351f84d3743`, run 2 `76ffdb355f8e62d148beab71c4cff219b147ca967ea20e21e93b59de56db7c3f`, run 3 `09e7ca43c9a969ab39a323053407a1d95a39f7dc3c5eaae4f7d62464c5215790`.
+
+### Three short runs with the fault fixed (2026-12-26): the best models so far
+
+600 steps on a CPU, exactly the settings of the second trial, with `score_real_queries_only` in place
+and only the seed changed. All three are shown. At the app's 0.15 cut-off, 1024 px tiles:
+
+| Imagery | | Generic | Seed 1 | Seed 2 | Seed 3 |
+|---|---|---|---|---|---|
+| DRC 3-1 | proposals | 1,326 | 1,271 | 841 | 718 |
+| | PFM-1 of 18 / others of 113 | 2 / 85 | **16** / 53 | **12** / 49 | **14** / 52 |
+| DRC 19-1 | proposals | 508 | 580 | 388 | 386 |
+| | PFM-1 of 10 / others of 21 | 4 / 12 | **9** / 14 | **9** / 12 | **8** / 13 |
+| Dry grass, 354 tiles | proposals per tile | 5.2 | 3.5 | 2.5 | 2.1 |
+| | PFM-1 of 57 | 44 | 46 | 40 | 39 |
+| | empty tiles with a false alarm, of 288 | 283 | 229 | 205 | 193 |
+
+At equal review effort, generic / seed 1 / seed 2 / seed 3:
+
+| Imagery | Proposals reviewed | PFM-1 | Other items |
+|---|---|---|---|
+| DRC 3-1 | best 500 | 0 / 15 / 11 / 14 | 58 / 39 / 42 / 42 |
+| | best 1,000 | 2 / 16 / 12 / 14 | 81 / 49 / 53 / 57 |
+| | best 2,000 | 3 / 16 / 13 / 14 | 99 / 63 / 65 / 74 |
+| DRC 19-1 | best 500 | 4 / 9 / 9 / 8 | 12 / 13 / 13 / 13 |
+| | best 1,000 | 6 / 9 / 9 / 9 | 15 / 19 / 15 / 17 |
+| | best 2,000 | 9 / 10 / 9 / 9 | 16 / 20 / 20 / 19 |
+| Dry grass | 0.5 and 1 per tile | 18, 27 / 30, 38 / 20, 27 / 32, 35 | |
+| | 2 and 5 per tile | 34, 44 / 43, 47 / 36, 42 / 39, 42 | |
+
+AP50, class-agnostic, generic / seeds 1 to 3: 3-1 15.4 / 12.6 / 10.3 / 14.3; 19-1 3.8 / 8.1 / 12.8 / 9.3; dry
+grass 8.2 / 20.3 / 19.5 / 34.6.
+
+- **The PFM-1 gain is steady across seeds** in both DRC images. Together with the generic model at 0.15 it
+  gives 13 to 16 of 18 in 3-1 and 8 or 9 of 10 in 19-1, for 571 to 1,089 and 279 to 415 more proposals. Spending
+  the same effort on the generic model alone gives 3 to 5 and 6.
+- **Seed 1 meets every part of the pass mark; seeds 2 and 3 miss one part:** 42 PFM-1 against 44 on dry grass
+  at 5 proposals per tile. They match or beat the generic model at the other three levels.
+- **It does not replace the generic model.** In 3-1 at 0.15 it finds 49 to 53 of the 113 other items against
+  85; seed 1 misses, for example, both M6A1 rockets, the pressure cooker and all four drill rounds.
+- If one is used, use seed 1: it has the best score on the gravel flight (0.57 against 0.45 and 0.50), the
+  measure reserved for choosing. SHA-256 `1ce750143323f490e8ce2eb968c40e2644f879d2fa4c7847554092ae1c95e071`;
+  not published.
+- Detections of all three were viewed. The hits are real mines; the strongest false alarms are torn paper
+  labels, pale stones, leaves and debris.
+
+**In the app** (generic model plus seed 1 through `MINEMARK_SECOND_MODEL`, 0.15 cut-off, run through the
+real upload path):
+
+| Imagery | View | Candidates to review | PFM-1 | Other items |
+|---|---|---|---|---|
+| DRC 3-1 | generic alone | 1,326 | 2 of 18 | 85 of 113 |
+| | both detectors | 2,414 | 16 of 18 | 94 of 113 |
+| | both, only 4 to 80 cm | 1,622 | 16 of 18 | 94 of 113 |
+| DRC 19-1 | generic alone | 508 | 4 of 10 | 12 of 21 |
+| | both detectors | 926 | 9 of 10 | 14 of 21 |
+| | both, only 4 to 80 cm | 787 | 9 of 10 | 14 of 21 |
+
+The gain costs review time: with the size filter, 22% more candidates in 3-1 and 55% more in 19-1 than the
+generic model gives unfiltered. The filter lost no labelled item here, but every labelled item is 5 to 57 cm
+long, so this says nothing about larger ordnance. Even with both, 2 of 18 and 1 of 10 PFM-1 and many other
+items get no marker.
+
+Limits: 28 PFM-1 in two DRC images and 57 boxes on one lawn, some of them probably the same mines seen
+twice. The mines come from the research group that supplied the training photos, so they may be the same
+objects, and all have the same white dot. These images have now been used for several comparisons.
+The result needs confirming on PFM-1 from another source.
+
 ## Fine-tuned model (2026-12-25): do not use
+
+> Trained with the loss fault described above, found on 2026-12-26. The fault does not explain its
+> failure on survey imagery: without the spoiled layer it still finds 0 PFM-1 at 0.15 in DRC 3-1, 19-1 and
+> the dry-grass tiles. Among all its proposals down to 0.01 it finds 3 of 18 in 3-1 and 5 of 10 in 19-1.
+> Retraining with the fix was not tried.
 
 **This model is worse than the generic baseline where it matters.** On the two real drone
 images it finds none of the 28 PFM-1, even with the confidence cut-off lowered to 0.002. Keep `models/rtdetr-r18vd` as the

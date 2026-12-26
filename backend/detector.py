@@ -13,35 +13,75 @@ TILE = 1024
 OVERLAP = 128
 DEFAULT_CONF = float(os.environ.get("MINEMARK_CONF", "0.15"))
 MODEL_PATH = os.environ.get("MINEMARK_MODEL")
+# Optional experimental detector that runs beside the main one and never replaces it.
+SECOND_MODEL_PATH = os.environ.get("MINEMARK_SECOND_MODEL") or None
+
+# Which detector proposed a candidate; stored in ``Detection.extra["found_by"]``.
+MAIN, SECOND = "main", "second"
 
 _model = None
-_identity: dict | None = None
+_second_model = None
+_loaded_identities: dict[str, dict] = {}  # fixed when the weights are loaded
 
 # Hugging Face weight files, in the order Transformers prefers them.
 WEIGHT_FILES = ("model.safetensors", "pytorch_model.bin")
 
 
-def model_identity() -> dict:
-    """Path and weights SHA-256 of the configured model, so every survey names its model.
+def _identify(path: str | None) -> dict:
+    """Path and weights SHA-256 of a model directory, so every survey names its models.
 
     The hash matches the ``model_sha256`` recorded by ``scripts/train.py`` and in
-    ``models/README.md``. It is computed once per process; ``None`` means no
-    weights file was found.
+    ``models/README.md``. It is kept once the model is loaded and read afresh until
+    then, so weights still being copied are never recorded under a wrong hash.
+    ``None`` means no weights file was found.
     """
-    global _identity
-    if _identity is None or _identity["path"] != MODEL_PATH:
-        weights = next((Path(MODEL_PATH) / name for name in WEIGHT_FILES
-                        if MODEL_PATH and (Path(MODEL_PATH) / name).is_file()), None)
-        digest = None
-        if weights is not None:
-            h = hashlib.sha256()
-            with weights.open("rb") as handle:
-                while chunk := handle.read(1 << 20):
-                    h.update(chunk)
-            digest = h.hexdigest()
-        _identity = {"path": MODEL_PATH, "weights_file": weights.name if weights else None,
-                     "sha256": digest}
-    return _identity
+    if path in _loaded_identities:
+        return _loaded_identities[path]
+    weights = next((Path(path) / name for name in WEIGHT_FILES
+                    if path and (Path(path) / name).is_file()), None)
+    digest = None
+    if weights is not None:
+        h = hashlib.sha256()
+        with weights.open("rb") as handle:
+            while chunk := handle.read(1 << 20):
+                h.update(chunk)
+        digest = h.hexdigest()
+    return {"path": path, "weights_file": weights.name if weights else None, "sha256": digest}
+
+
+def model_identity() -> dict:
+    """Identity of the main detector."""
+    return _identify(MODEL_PATH)
+
+
+def second_model_identity() -> dict | None:
+    """Identity of the experimental second detector, or None when it is off."""
+    return _identify(SECOND_MODEL_PATH) if SECOND_MODEL_PATH else None
+
+
+def _load(path: str):
+    if not Path(path).is_dir():
+        raise RuntimeError(f"Configured model does not exist: {path}")
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    import torch
+    from transformers import AutoConfig, RTDetrForObjectDetection, RTDetrImageProcessor
+
+    identity = _identify(path)
+    try:
+        processor = RTDetrImageProcessor.from_pretrained(path, local_files_only=True)
+        kind = AutoConfig.from_pretrained(path, local_files_only=True).model_type
+        if kind != "rt_detr":
+            raise ValueError(f"expected an RT-DETR model, found {kind}")
+        model, info = RTDetrForObjectDetection.from_pretrained(
+            path, local_files_only=True, output_loading_info=True)
+        # Transformers only warns here and fills the gaps with random values.
+        if gaps := sorted(info["missing_keys"]) + [str(k) for k in info["mismatched_keys"]]:
+            raise ValueError(f"{len(gaps)} weights are missing or do not fit, first: {gaps[0]}")
+    except Exception as exc:  # incomplete or damaged files raise many different types
+        raise RuntimeError(f"Configured model could not be loaded: {path}: {exc}") from exc
+    model.eval()
+    _loaded_identities[path] = identity
+    return processor, model, torch
 
 
 def get_model():
@@ -52,17 +92,24 @@ def get_model():
             raise RuntimeError(
                 "No local detector is configured. Set MINEMARK_MODEL to an approved local model directory."
             )
-        if not Path(MODEL_PATH).is_dir():
-            raise RuntimeError(f"Configured model does not exist: {MODEL_PATH}")
-        os.environ.setdefault("HF_HUB_OFFLINE", "1")
-        import torch
-        from transformers import RTDetrForObjectDetection, RTDetrImageProcessor
-
-        processor = RTDetrImageProcessor.from_pretrained(MODEL_PATH, local_files_only=True)
-        model = RTDetrForObjectDetection.from_pretrained(MODEL_PATH, local_files_only=True)
-        model.eval()
-        _model = (processor, model, torch)
+        _model = _load(MODEL_PATH)
     return _model
+
+
+def get_second_model():
+    """Load the second detector, or return None when it is off.
+
+    A configured second model that cannot be loaded is an error, never a silent
+    fall-back to one detector: the analyst would believe both had looked.
+    """
+    global _second_model
+    if not SECOND_MODEL_PATH:
+        return None
+    if _second_model is None:
+        if MODEL_PATH and Path(SECOND_MODEL_PATH).resolve() == Path(MODEL_PATH).resolve():
+            raise RuntimeError("MINEMARK_SECOND_MODEL is the same model as MINEMARK_MODEL.")
+        _second_model = _load(SECOND_MODEL_PATH)
+    return _second_model
 
 
 @dataclass
@@ -108,12 +155,37 @@ def _nms(dets: list[Detection], iou_thr: float = 0.5) -> list[Detection]:
     return kept
 
 
+def _merge(main: list[Detection], second: list[Detection],
+           iou_thr: float = 0.5) -> list[Detection]:
+    """Join two detectors' candidates, pairing boxes on the same place one to one.
+
+    A pair becomes one candidate with the more confident box, and ``found_by`` lists
+    what both said. Unpaired candidates all stay: neither detector can remove what
+    the other found.
+    """
+    pairs = sorted(((iou, i, j) for i, a in enumerate(main) for j, b in enumerate(second)
+                    if (iou := _iou(a, b)) >= iou_thr), reverse=True)
+    paired_main, paired_second, out = set(), set(), []
+    for _, i, j in pairs:
+        if i in paired_main or j in paired_second:
+            continue
+        paired_main.add(i)
+        paired_second.add(j)
+        best, other = sorted((main[i], second[j]), key=lambda d: d.conf, reverse=True)
+        best.extra["found_by"] = best.extra["found_by"] + other.extra["found_by"]
+        out.append(best)
+    out += [d for i, d in enumerate(main) if i not in paired_main]
+    out += [d for j, d in enumerate(second) if j not in paired_second]
+    return sorted(out, key=lambda d: d.conf, reverse=True)
+
+
 Progress = Callable[[int, int, int], None]  # (tiles done, tiles total, tiles skipped)
 
 
-def _detect_tile(tile, tx: int, ty: int, conf: float, processor, model, torch,
-                 device) -> list[Detection]:
+def _detect_tile(tile, tx: int, ty: int, conf: float, name: str, processor, model,
+                 torch) -> list[Detection]:
     """Run the model on one RGB tile; boxes come back in full-image pixel coordinates."""
+    device = next(model.parameters()).device  # CPU when serving; a GPU during evaluation
     inputs = processor(images=tile, return_tensors="pt").to(device)
     with torch.inference_mode():
         outputs = model(**inputs)
@@ -125,8 +197,10 @@ def _detect_tile(tile, tx: int, ty: int, conf: float, processor, model, torch,
     for box, score, label_id in zip(result["boxes"], result["scores"], result["labels"],
                                     strict=True):
         x1, y1, x2, y2 = box.tolist()
-        dets.append(Detection(x1=x1 + tx, y1=y1 + ty, x2=x2 + tx, y2=y2 + ty, conf=float(score),
-                              label=model.config.id2label[int(label_id)]))
+        label, score = model.config.id2label[int(label_id)], float(score)
+        dets.append(Detection(
+            x1=x1 + tx, y1=y1 + ty, x2=x2 + tx, y2=y2 + ty, conf=score, label=label,
+            extra={"found_by": [{"detector": name, "label": label, "conf": score}]}))
     return dets
 
 
@@ -135,13 +209,16 @@ def detect_image(image_path: str, conf: float = DEFAULT_CONF,
     """Detect each bounded image tile and return full-image pixel coordinates.
 
     Tiles with no image data (orthomosaic margins) are skipped without running the
-    model. ``progress`` is called after every tile, skipped ones included.
+    model. ``progress`` is called after every tile, skipped ones included. When a
+    second detector is configured, both run on every tile and a place found by both
+    becomes one detection whose ``extra["found_by"]`` lists what each one said.
     """
-    processor, model, torch = get_model()
-    device = next(model.parameters()).device  # CPU when serving; a GPU during evaluation
+    detectors = [(MAIN, *get_model())]
+    if second := get_second_model():
+        detectors.append((SECOND, *second))
     with open_tile_reader(image_path) as image:
         step = TILE - OVERLAP
-        dets: list[Detection] = []
+        found: dict[str, list[Detection]] = {name: [] for name, *_ in detectors}
         xs = list(range(0, max(image.width - OVERLAP, 1), step)) or [0]
         ys = list(range(0, max(image.height - OVERLAP, 1), step)) or [0]
         tiles = [(tx, ty) for ty in ys for tx in xs]
@@ -150,9 +227,12 @@ def detect_image(image_path: str, conf: float = DEFAULT_CONF,
             if image.has_data(tx, ty, TILE, TILE):
                 tile = image.read_rgb(tx, ty, TILE, TILE)
                 if tile.size:
-                    dets += _detect_tile(tile, tx, ty, conf, processor, model, torch, device)
+                    for name, *loaded in detectors:
+                        found[name] += _detect_tile(tile, tx, ty, conf, name, *loaded)
             else:
                 skipped += 1
             if progress:
                 progress(done, len(tiles), skipped)
-    return _nms(dets)
+    # Each detector's own duplicates go first, so adding the second changes nothing there.
+    dets = _nms(found[MAIN])
+    return _merge(dets, _nms(found[SECOND])) if SECOND in found else dets

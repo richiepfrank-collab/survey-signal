@@ -58,10 +58,15 @@ class ImageGeo:
     yaw_source: str = "unspecified"
     gsd_source: str = "unspecified"
     warnings: list[str] = field(default_factory=list)
+    scale_measured: bool = False  # height and lens known, and camera known to point down
 
     @property
     def quality(self) -> str:
         return QUALITY_UNVERIFIED if self.warnings else QUALITY_APPROXIMATE
+
+    def size_m(self, width_px: float, height_px: float) -> float | None:
+        """Longer side of a box on the ground, or None when the scale was assumed."""
+        return max(width_px, height_px) * self.gsd_m if self.scale_measured else None
 
     def pixel_to_lonlat(self, px: float, py: float) -> tuple[float, float]:
         """Offset from image centre in pixels -> WGS84 lon/lat (nadir assumption)."""
@@ -80,6 +85,7 @@ class ImageGeo:
             "altitude_agl_m": round(self.altitude_m, 2), "altitude_source": self.altitude_source,
             "yaw_deg": round(self.yaw_deg, 2), "yaw_source": self.yaw_source,
             "gsd_m": self.gsd_m, "gsd_source": self.gsd_source,
+            "scale_measured": self.scale_measured,
             "warnings": list(self.warnings),
         }
 
@@ -92,21 +98,35 @@ class GeoTiffGeo:
     to_wgs84: object
     width_px: int
     height_px: int
-    gsd_m: float | None = None
+    gsd_m: float | None  # ground length of one pixel along a row; None if it makes no sense
+    gsd_y_m: float | None  # and down a column; they differ when the CRS is in degrees
     lat: float | None = None
     lon: float | None = None
     yaw_deg: float = 0.0
     warnings: list[str] = field(default_factory=list)
 
-    quality = QUALITY_GEOREFERENCED
+    @property
+    def quality(self) -> str:
+        return QUALITY_UNVERIFIED if self.warnings else QUALITY_GEOREFERENCED
 
     def pixel_to_lonlat(self, px: float, py: float) -> tuple[float, float]:
         x, y = self.transform * (px, py)
         lon, lat = self.to_wgs84.transform(x, y)
         return lon, lat
 
+    @property
+    def scale_measured(self) -> bool:
+        return self.gsd_m is not None
+
+    def size_m(self, width_px: float, height_px: float) -> float | None:
+        """Longer side of a box on the ground, or None when the file gives no usable scale."""
+        if not self.scale_measured:
+            return None
+        return max(width_px * self.gsd_m, height_px * self.gsd_y_m)
+
     def describe(self) -> dict:
         return {"method": "geotiff_transform", "quality": self.quality, "gsd_m": self.gsd_m,
+                "gsd_y_m": self.gsd_y_m, "scale_measured": self.scale_measured,
                 "warnings": list(self.warnings)}
 
 
@@ -155,6 +175,34 @@ def _operator_agl_override() -> float | None:
     return value
 
 
+# Ground size of one pixel, in metres, that aerial imagery can have. Outside this the
+# coordinates are wrong, not the camera: survey drones give millimetres to centimetres.
+_PIXEL_RANGE_M = (1e-4, 10.0)
+
+
+def _pixel_ground_size(transform, to_wgs84, width: int, height: int) -> tuple[float, float] | None:
+    """Metres covered by one pixel along a row and down a column, at the image centre.
+
+    Measured on the WGS84 ellipsoid, so it holds for any CRS: degrees, feet, or
+    a projection such as Web Mercator whose own metres are stretched. None means the
+    coordinates do not fit the CRS, as in a mislabelled export: they fall off the
+    Earth, or give a pixel size no aerial image has.
+    """
+    from pyproj import Geod
+
+    geod, px, py = Geod(ellps="WGS84"), width / 2, height / 2
+    sizes = []
+    # Span up to 100 px, within the image, so rounding does not matter.
+    for dx, dy in ((min(50, px), 0), (0, min(50, py))):
+        a = to_wgs84.transform(*(transform * (px - dx, py - dy)))
+        b = to_wgs84.transform(*(transform * (px + dx, py + dy)))
+        if not all(math.isfinite(v) for v in (*a, *b)) or max(abs(a[1]), abs(b[1])) > 90:
+            return None
+        sizes.append(geod.inv(*a, *b)[2] / (2 * max(dx, dy)))
+    low, high = _PIXEL_RANGE_M
+    return (sizes[0], sizes[1]) if all(low <= s <= high for s in sizes) else None
+
+
 def _extract_geotiff_geo(image_path: str) -> GeoTiffGeo | None:
     """Read a georeferenced TIFF, returning None for ordinary TIFFs."""
     try:
@@ -171,8 +219,14 @@ def _extract_geotiff_geo(image_path: str) -> GeoTiffGeo | None:
         to_wgs84 = Transformer.from_crs(src.crs, "EPSG:4326", always_xy=True)
         center_x, center_y = src.transform * (src.width / 2, src.height / 2)
         lon, lat = to_wgs84.transform(center_x, center_y)
-        gsd_m = abs(src.transform.a) if src.crs.is_projected else None
-        return GeoTiffGeo(src.transform, to_wgs84, src.width, src.height, gsd_m, lat, lon)
+        size = _pixel_ground_size(src.transform, to_wgs84, src.width, src.height)
+        warnings = []
+        if size is None:
+            warnings.append(
+                "The file's coordinates do not fit its coordinate system, so positions and sizes "
+                "cannot be trusted. Check how it was exported.")
+        return GeoTiffGeo(src.transform, to_wgs84, src.width, src.height, *(size or (None, None)),
+                          lat, lon, warnings=warnings)
 
 
 def extract_geo(image_path: str) -> ImageGeo | GeoTiffGeo | None:
@@ -231,7 +285,8 @@ def extract_geo(image_path: str) -> ImageGeo | GeoTiffGeo | None:
         )
 
     pitch = xmp.get("GimbalPitchDegree")
-    if pitch is not None and abs(pitch + 90) > NADIR_PITCH_TOLERANCE_DEG:
+    nadir = pitch is not None and abs(pitch + 90) <= NADIR_PITCH_TOLERANCE_DEG
+    if pitch is not None and not nadir:
         warnings.append(
             f"Camera was not pointing straight down (gimbal pitch {pitch:.0f}°): the nadir "
             "footprint model does not hold for this image."
@@ -256,4 +311,6 @@ def extract_geo(image_path: str) -> ImageGeo | GeoTiffGeo | None:
 
     return ImageGeo(lat=lat, lon=lon, altitude_m=alt, width_px=w, height_px=h, gsd_m=gsd,
                     yaw_deg=yaw, altitude_source=alt_source, yaw_source=yaw_source,
-                    gsd_source=gsd_source, warnings=warnings)
+                    gsd_source=gsd_source, warnings=warnings,
+                    scale_measured=bool(focal_35) and nadir and alt_source in (
+                        "operator_override", "xmp_relative_altitude"))

@@ -313,6 +313,8 @@ def predict(records: list[Record], processor, model, torch, min_conf: float,
         detector.TILE, detector.OVERLAP = tiling
         raise ValueError("overlap must be at least 0 and smaller than the tile")
     detector._model = (processor, model.eval(), torch)
+    # Score this model alone, even where the app is set up to run a second detector.
+    second, detector.SECOND_MODEL_PATH = detector.SECOND_MODEL_PATH, None
     started, out = time.time(), []
     try:
         for i, record in enumerate(records, 1):
@@ -322,7 +324,7 @@ def predict(records: list[Record], processor, model, torch, min_conf: float,
                 rate = i / (time.time() - started)
                 print(f"  evaluated {i}/{len(records)} images ({rate:.1f}/s)", flush=True)
     finally:
-        detector._model = previous
+        detector._model, detector.SECOND_MODEL_PATH = previous, second
         detector.TILE, detector.OVERLAP = tiling
         model.train(was_training)
     return out

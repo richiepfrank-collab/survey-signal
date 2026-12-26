@@ -674,5 +674,92 @@ Fixed before any result was seen:
 - Worth shipping beside the generic model only if all three runs find more PFM-1 in 3-1 within
   1,000 proposals and are no worse on 19-1 and dry grass.
 
-- [ ] Rent, train, score, download, delete the machine, remove its address from the allowed hosts
-- [ ] Look at the detections by eye before reporting them
+- [x] Rent, train, score, download, delete the machine, remove its address from the allowed hosts
+- [x] Find out why confidence fell during training: a fault in the library's loss, now fixed in
+      `scripts/train.py` with a test
+- [ ] Free trial with the fix and otherwise the settings of the second trial
+
+### Review
+
+- Fails the pass mark: PFM-1 in 3-1 within 1,000 proposals 9, 5 and 7 against 2, but worse than the generic
+  model on dry grass in two of three runs, and fewer other items. The tables are in `models/README.md`.
+- Confidence fell even on the training photos, which ruled out memorising, my first explanation.
+- Cost $1.78 for about two hours, including 54 idle minutes after the session restarted.
+
+## 2026-12-26 — Rescoring the paid models without their spoiled layer
+
+Only the last decoder layer carries the loss fault: in run 1 the layer before it gives a median
+confidence of 0.94 on training items and 0.89 on the gravel flight, against 0.03 and 0.02. Dropping
+the last layer gives an ordinary two-layer RT-DETR that the app can load.
+
+Fixed before any DRC or dry-grass result was seen:
+
+- Per run, keep the saved epoch (first choice or final) with the higher PFM-1 AP50 on the gravel flight
+  and garden, full size and shrunken averaged. Report all three runs.
+- Same comparison and same pass mark as above. This is a second look at the same test images, so a
+  pass needs confirming on imagery not used so far.
+
+- [x] Choose, score, view the detections by eye
+- [x] Finish the free trial with the fixed training (next section)
+- [x] Do the same rescoring for the SULAND_v2 model: still 0 PFM-1 at 0.15, so its training photos, not
+      the fault, are the main reason it fails on survey imagery
+
+### Review
+
+- The final epoch won in all three runs. At 0.15 the models now find 4 to 7 of 18 PFM-1 in 3-1 (generic: 2) and
+  7 of 10 in 19-1 (generic: 4), with far fewer proposals, but little other ordnance.
+- Fails the pass mark on dry grass in run 2, so nothing is added to the app.
+- The upstream fault was already reported and fixed (transformers 5.18.0), so no report was sent. I had
+  told the owner the newest release still had it, after reading only part of the file.
+
+## 2026-12-26 — Short trials with the fixed training (free, CPU)
+
+Trial 3 repeats trial 2 exactly (600 steps, seed 1) with the loss fault fixed. At 0.15 it finds 16 of 18
+PFM-1 in DRC 3-1 (generic: 2), 9 of 10 in 19-1 (4) and 46 of 57 on dry grass (44), for a similar or smaller
+number of proposals, and 53 of 113 other items in 3-1 (85). It meets the pass mark set above.
+
+One short run proves little: earlier ones differed by 9 and 15 PFM-1. Fixed before running them:
+
+- Two more runs with only the seed changed (2 and 3). All three are reported.
+- Same pass mark, for all three: more PFM-1 than the generic model in 3-1 within 1,000 proposals, and no
+  worse on 19-1 and at 0.5, 1, 2 and 5 proposals per tile on dry grass.
+
+- [x] Run and score seeds 2 and 3
+- [x] Owner decided 2026-12-26: add the seed 1 model to the app as a second detector (next section)
+- [ ] Confirm on PFM-1 from another source
+
+### Review
+
+- PFM-1 in 3-1 within 1,000 proposals: 16, 12 and 14 of 18 against 2; in 19-1 9, 9 and 9 of 10 against 6.
+- Strictly, only seed 1 meets the pass mark. Seeds 2 and 3 find 42 PFM-1 against 44 at 5 proposals per tile
+  on dry grass, and match or beat the generic model everywhere else in it.
+- Other items in 3-1 stay well below the generic model, so it can only be an addition.
+
+## 2026-12-26 — Experimental second detector and size filter in the app
+
+- [x] `MINEMARK_SECOND_MODEL` (off unless set): both detectors run on every tile. A place found by both is one
+      candidate that keeps what each detector said. A missing second model stops the upload; it is never skipped.
+- [x] Every candidate, the UI, and every export say which detector found it; the second is always called experimental
+- [x] Record the second model's path and SHA-256 per image (schema 4; older sessions open unchanged)
+- [x] Size in metres for GeoTIFFs in any CRS (the DRC mosaics are in degrees, so they had no scale at all) and for
+      photos only when height and lens are measured, not assumed
+- [x] Size filter, 4 to 80 cm, off by default: hides only pending candidates of known size, and says how many
+- [x] `scripts/evaluate.py` always scores one model, whatever is configured for the app
+- [x] Check on the real DRC images that the app gives the numbers in `models/README.md`
+- [x] Independent review, full tests, pull request
+
+### Review
+
+- **Real images, through the app's own upload path:** 3-1 gives 2,414 candidates with 16 of 18 PFM-1 and 94 of 113
+  others; 19-1 gives 926 with 9 of 10 and 14 of 21. Both match figures worked out separately from raw detections.
+  With the size filter: 1,622 and 787 candidates, and no labelled item lost. Table in `models/README.md`.
+- **The real screen was viewed** with the 3-1 session: 2,414 pending, 792 counted as hidden, sizes and detectors named.
+- **Two independent reviews.** The first found faults in the screen, sizes, matching, exports and upgrade; the second,
+  a recheck of those fixes, found six more, two of them made by the fixes. The serious one: when a list refresh
+  failed, new candidates stayed missing while `p` said everything had been reviewed. All are fixed, each with a test
+  except the README wording; the new browser tests were seen to fail with the fixes taken out.
+- **Worth knowing:** Transformers only warns when weights are missing and fills them with random values. Both
+  detectors now refuse such a model. A GeoTIFF whose coordinates do not fit its CRS is now exported as `unverified`.
+- **Tests:** 46 pipeline, 13 browser, 45 training and data-set; ruff clean.
+- **Still open:** PFM-1 from an independent source; real DJI photos (sizes and positions for photos are tested on
+  made-up metadata only); a person checking the 131 boxes in 3-1; whether to publish the second model's weights.

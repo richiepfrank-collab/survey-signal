@@ -2,6 +2,24 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-26 — Run the tests with the command CI uses.** All tests passed here with
+  `python -m pytest`, then one failed on GitHub, which runs plain `pytest`: only the first puts the
+  project folder on the import path. Rule: before pushing, run `pytest -q`, as `AGENTS.md` says.
+
+- **2026-12-26 — Have the fixes from a review reviewed too, and test them with requests that fail.**
+  I fixed a false "Every candidate has been reviewed" by letting only the newest list refresh count.
+  When that newest request failed, the good list was thrown away and the same false message came
+  back. My tests only delayed requests; none made one fail. Rule: after fixing review findings, get
+  a fresh check of the fixes, and test screen code with requests that are slow, out of order, and
+  failed.
+
+- **2026-12-26 — Before blaming the data, check the model on its own training images.**
+  Three runs got worse with every epoch, and I told the owner they were memorising the few mines.
+  A one-minute check showed the opposite: confidence fell on the training photos too, which led to
+  a fault in the library's loss that had affected every model trained so far. Rule: after any
+  training run, measure confidence on training images first; if it is low there, look for a fault
+  in the training, and do not pay for a longer run.
+
 - **2026-12-26 — Enlarge the test objects and compare them with the training ones before quoting a
   score.** I told the owner a trial found 47 of 51 mines on sand it had never seen. A reviewer
   enlarged them: they were cut-outs pasted onto sand, mostly the same pictures of mines as in the

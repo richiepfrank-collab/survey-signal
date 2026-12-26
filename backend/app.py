@@ -69,9 +69,12 @@ def index():
 @app.get("/api/config")
 def config():
     """Runtime options for the review UI. The basemap is off unless an operator opts in."""
+    second = detector.second_model_identity() or {}
     return {
         "model": detector.MODEL_PATH,
         "model_sha256": detector.model_identity()["sha256"],
+        "second_model": second.get("path"),
+        "second_model_sha256": second.get("sha256"),
         "basemap_url": os.environ.get("MINEMARK_BASEMAP_URL") or None,
         "basemap_attribution": os.environ.get("MINEMARK_BASEMAP_ATTRIBUTION", ""),
     }
@@ -100,6 +103,7 @@ def upload(files: list[UploadFile] = File(...)):  # noqa: B008 - FastAPI idiom
             )
     try:
         detector.get_model()
+        detector.get_second_model()
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     jobs = []
@@ -125,7 +129,6 @@ def jobs():
 def _process(store: Store, job: dict) -> None:
     """Georeference and detect one uploaded image, then store it with its proposals."""
     path = store.path.parent / "images" / job["file"]  # the job's own session directory
-    model = detector.model_identity()
     geo = georef.extract_geo(str(path))
     last_write = 0.0
 
@@ -140,11 +143,15 @@ def _process(store: Store, job: dict) -> None:
         d.id = uuid.uuid4().hex[:8]
         if geo:
             d.lon, d.lat = geo.pixel_to_lonlat(d.cx, d.cy)
+            # Longer side on the ground; None when the scale rests on an assumption.
+            d.extra["size_m"] = geo.size_m(d.x2 - d.x1, d.y2 - d.y1)
         rows.append({**asdict(d), "image": job["file"], "image_id": job["id"],
                      "position_quality": geo.quality if geo else None})
+    model, second = detector.model_identity(), detector.second_model_identity() or {}
     store.add_image({
         "id": job["id"], "file": job["file"], "sha256": job["sha256"],
         "model": model["path"], "model_sha256": model["sha256"],
+        "second_model": second.get("path"), "second_model_sha256": second.get("sha256"),
         "lat": geo.lat if geo else None, "lon": geo.lon if geo else None,
         "gsd_m": geo.gsd_m if geo else None,
         "geo": geo.describe() if geo else None,
