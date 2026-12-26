@@ -312,9 +312,9 @@ def test_item_results_list_what_was_missed_at_the_operating_threshold():
     assert "1/3   D2, D3" in evaluate.format_items(results)
     # At equal review effort the threshold does not matter, only the ranking does.
     assert evaluate.found_by_workload(items, predictions, 0.5, workloads=(1, 2, 3, 4)) == [
-        {"proposals": 1, "confidence": 0.9, "found": 1},
-        {"proposals": 2, "confidence": 0.8, "found": 1},
-        {"proposals": 3, "confidence": 0.1, "found": 2}]
+        {"proposals": 1, "confidence": 0.9, "found": 1, "found_by_item": {"PFM-1": 1}},
+        {"proposals": 2, "confidence": 0.8, "found": 1, "found_by_item": {"PFM-1": 1}},
+        {"proposals": 3, "confidence": 0.1, "found": 2, "found_by_item": {"PFM-1": 2}}]
 
 
 @pytest.mark.parametrize("name, items, pfm1, pfm1_px, longest",

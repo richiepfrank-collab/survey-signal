@@ -136,9 +136,14 @@ def found_by_workload(items: list[dict], predictions: list[Prediction], match_io
                       workloads: tuple[int, ...] = (100, 250, 500, 1000, 2000)) -> list[dict]:
     """Items found when an analyst reviews only the ``proposals`` highest-scoring boxes."""
     ranked = sorted(predictions, key=lambda p: p[1], reverse=True)
-    return [{"proposals": n, "confidence": round(ranked[n - 1][1], 3),
-             "found": sum(r["found"] for r in item_results(items, ranked[:n], 0.0, match_iou))}
-            for n in workloads if n <= len(ranked)]
+    rows = []
+    for n in workloads:
+        if n > len(ranked):
+            break
+        found = [r["item"] for r in item_results(items, ranked[:n], 0.0, match_iou) if r["found"]]
+        rows.append({"proposals": n, "confidence": round(ranked[n - 1][1], 3), "found": len(found),
+                     "found_by_item": {name: found.count(name) for name in sorted(set(found))}})
+    return rows
 
 
 def format_items(results: list[dict]) -> str:
@@ -438,8 +443,9 @@ def main(argv: list[str] | None = None) -> dict:
         print(format_items(report["items"]))
         report["found_by_workload"] = found_by_workload(items, predictions[0], args.match_iou)
         for row in report["found_by_workload"]:
+            pfm1 = row["found_by_item"].get("PFM-1", 0)
             print(f"Reviewing the top {row['proposals']} proposals (confidence >= "
-                  f"{row['confidence']}) finds {row['found']} of {len(items)}")
+                  f"{row['confidence']}) finds {row['found']} of {len(items)}, {pfm1} PFM-1")
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
