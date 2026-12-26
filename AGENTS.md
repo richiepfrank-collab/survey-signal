@@ -9,7 +9,7 @@ Before any project work, read and follow [`GovernanceFile.md`](GovernanceFile.md
 ## Commands
 
 ```bash
-pip install -e ".[dev]"      # install (torch is large)
+pip install -e ".[dev,geotiff]"  # install (torch is large); GeoTIFF tests skip without geotiff
 minemark serve               # run at http://localhost:8000
 pytest -q                    # tests must stay green
 ruff check backend scripts tests

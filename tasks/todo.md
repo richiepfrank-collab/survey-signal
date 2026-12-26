@@ -763,3 +763,9 @@ One short run proves little: earlier ones differed by 9 and 15 PFM-1. Fixed befo
 - **Tests:** 46 pipeline, 13 browser, 45 training and data-set; ruff clean.
 - **Still open:** PFM-1 from an independent source; real DJI photos (sizes and positions for photos are tested on
   made-up metadata only); a person checking the 131 boxes in 3-1; whether to publish the second model's weights.
+
+## 2026-12-26 — Run the GeoTIFF tests in CI; look for PFM-1 imagery from another source
+
+- [ ] CI installs the `geotiff` extra, so the 10 tests it skipped run, and lists anything still skipped
+- [ ] Search for survey-like PFM-1 imagery not made by the Binghamton / Demining Research Community group, to test
+      the second detector on. Evaluation only. Check origin, licence and real pictures before recommending any
