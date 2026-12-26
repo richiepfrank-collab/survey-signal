@@ -27,9 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-import rasterio
 from PIL import Image, ImageFilter
-from rasterio.windows import Window
 from scipy import ndimage
 from scipy.spatial import ConvexHull
 
@@ -198,6 +196,9 @@ def background_window(path: Path, kind: str, rng: random.Random
                       ) -> tuple[Image.Image, float] | None:
     """A TILE window and its mm per pixel. None when it is mostly outside the mosaic."""
     if kind == "munich":
+        import rasterio  # the "geotiff" extra
+        from rasterio.windows import Window
+
         with rasterio.open(path) as mosaic:  # reads only the window; these files are huge
             side = min(TILE, mosaic.width, mosaic.height)
             place = Window(rng.randint(0, mosaic.width - side),

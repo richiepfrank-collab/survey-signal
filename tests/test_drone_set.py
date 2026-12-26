@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-pytest.importorskip("rasterio")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import build_drone_set as bds
@@ -122,7 +121,7 @@ def test_labels_must_pair_up_and_name_known_items(tmp_path):
 
 
 def test_build_keeps_validation_apart_and_refuses_final_tests(tmp_path):
-    import rasterio
+    rasterio = pytest.importorskip("rasterio")
     from rasterio.transform import from_origin
 
     photos, labels, munich = tmp_path / "p", tmp_path / "l", tmp_path / "munich"
