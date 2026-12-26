@@ -217,7 +217,7 @@ untrustworthy, without touching the detector or the disclaimer.
 - [x] Replace the `scripts/train.py` gate with RT-DETR fine-tuning on SULAND_v2.
 - [x] Add `scripts/evaluate.py`: other-site scoring through the app's own detector.
 - [x] Document the GPU recipe in `docs/TRAINING.md`.
-- [ ] Run it on a GPU and record the result in `models/README.md` (owner).
+- [x] Run it on a GPU and record the result in `models/README.md` (done 2026-12-25; see below).
 
 ### 2026-12-06 — review
 
@@ -278,7 +278,7 @@ public; no release tag exists.
   "next pending" key so the queue can be worked to zero.
 - [x] **4. Record model identity:** store the model's `model.safetensors` SHA-256
   (and `training_run.json` if present) per image and print it in every export.
-- [ ] **5. Run the SULAND_v2 fine-tune (owner, GPU).** First a smoke run
+- [x] **5. Run the SULAND_v2 fine-tune (owner, GPU).** Done 2026-12-25; the model was worse. First a smoke run
   (`--limit 200 --epochs 1`) to confirm the archive layout and `--amp`, then the
   full run; record the `data-ood/val` result, SHA-256, and worst-image failure
   cases in `models/README.md`. Quote only the other-site numbers.
@@ -592,3 +592,41 @@ Review:
 Review: 62 tests pass and `ruff` is clean. Not covered here: CUDA itself, speed, and memory
 use, which the guide's 50-step rehearsal checks on the rented machine. The smaller starting
 loss should help early training; whether it changes the final score has not been measured.
+
+## 2026-12-25 — Fine-tune on a rented GPU (owner: "yes, start the full training run")
+
+- [x] Connect Runpod; 40 GB network volume and one GPU in EU-RO-1, with an automatic stop.
+- [x] Rehearse on an RTX 4090: 33,771 images in place, 50 steps and both kinds of
+      validation run, first loss about 20, GeoTIFF scoring works.
+- [x] Full run of `docs/TRAINING.md` steps 3 to 6 (20 epochs, default settings).
+- [x] Compare with the generic baseline, look at the failure cases, and record the results
+      and SHA-256 in `models/README.md`.
+- [x] Copy the model off the machine (owner has it), then delete the machines and the volume.
+
+### Review
+
+- **Negative result.** Same-site test AP50 72.4, but on the held-out site 34.5% recall against
+  88.7% for the generic model (class-agnostic), and 0 of 28 PFM-1 in the two DRC drone images.
+  The generic model stays the default; nothing in the app changed.
+- Checked that the confidence cut-off is not the cause: rescored both models down to 0.002. The
+  same script reproduced the generic model's recorded 16 of 31 and 87 of 131.
+- Not done: retraining with other settings, a second seed, or proof of the suspected cause (one
+  site, near-duplicate frames, validation on that same site).
+
+## 2026-12-25 — Find drone-view training images (owner: "search for drone-view training images")
+
+- [x] Search dataset hosts, papers, organisations and ingredients for a self-built set.
+- [x] Check each promising source: licence, camera view, labels, sites, overlap with the DRC images.
+- [x] Record the shortlist in `data/README.md`.
+- [x] Check the Binghamton licence: all 24 records are CC BY 4.0, but the March 2020 and April
+      2021 flights in the GitHub copy are not among them.
+- [ ] Get Datasets 8 and 9 (labelled grass and rubble) through a browser (owner; human check).
+- [x] Score the generic model on the Binghamton tiles (CPU, no GPU cost): 113 of 159 PFM-1, or
+      101 at the app's scale; the fine-tuned model finds none (`models/README.md`).
+- [ ] Build a small training set, holding out one real background for choosing checkpoints.
+
+### Review
+
+- No ready-made multi-site set exists among the sources reached; about a dozen hosts were blocked.
+- Checked directly: all 1,278 Binghamton label files were counted and labelled tiles from all six
+  flights viewed. The licences come from the dataset pages, except where the table says unclear.
