@@ -12,7 +12,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 STATUSES = ("pending", "confirmed", "rejected", "unsure")
 JOB_STATUSES = ("queued", "running", "done", "failed")
 
@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS images (
     sha256 TEXT NOT NULL,
     model TEXT,
     model_sha256 TEXT,  -- SHA-256 of the model weights that produced the detections
+    second_model TEXT,  -- experimental second detector; NULL when it was off
+    second_model_sha256 TEXT,
     uploaded_utc TEXT NOT NULL,
     n_detections INTEGER NOT NULL,
     lat REAL, lon REAL, gsd_m REAL,
@@ -79,6 +81,8 @@ class Store:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as conn, conn:
+            # One transaction, so an interrupted upgrade leaves the session as it was.
+            conn.execute("BEGIN IMMEDIATE")
             found = conn.execute("PRAGMA user_version").fetchone()[0]
             if found > SCHEMA_VERSION:
                 raise RuntimeError(
@@ -86,7 +90,11 @@ class Store:
                 )
             if found == 1:  # v1 sessions predate model checksums; their images keep NULL
                 conn.execute("ALTER TABLE images ADD COLUMN model_sha256 TEXT")
-            conn.executescript(_SCHEMA)
+            if 1 <= found <= 3:  # sessions from before the second detector: it was off
+                conn.execute("ALTER TABLE images ADD COLUMN second_model TEXT")
+                conn.execute("ALTER TABLE images ADD COLUMN second_model_sha256 TEXT")
+            for statement in _SCHEMA.split(";\n"):  # executescript would commit first
+                conn.execute(statement)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _connect(self) -> sqlite3.Connection:
@@ -100,11 +108,12 @@ class Store:
         """Record one processed image and its proposals in a single transaction."""
         with closing(self._connect()) as conn, conn:
             conn.execute(
-                "INSERT INTO images (id, file, sha256, model, model_sha256, uploaded_utc, "
-                "n_detections, lat, lon, gsd_m, geo, bounds) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO images (id, file, sha256, model, model_sha256, second_model, "
+                "second_model_sha256, uploaded_utc, n_detections, lat, lon, gsd_m, geo, bounds) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (image["id"], image["file"], image["sha256"], image.get("model"),
-                 image.get("model_sha256"), _now(),
+                 image.get("model_sha256"), image.get("second_model"),
+                 image.get("second_model_sha256"), _now(),
                  len(detections), image.get("lat"), image.get("lon"), image.get("gsd_m"),
                  json.dumps(image.get("geo")), json.dumps(image.get("bounds"))),
             )

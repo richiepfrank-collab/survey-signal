@@ -2,6 +2,13 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-26 — Have the fixes from a review reviewed too, and test them with requests that fail.**
+  I fixed a false "Every candidate has been reviewed" by letting only the newest list refresh count.
+  When that newest request failed, the good list was thrown away and the same false message came
+  back. My tests only delayed requests; none made one fail. Rule: after fixing review findings, get
+  a fresh check of the fixes, and test screen code with requests that are slow, out of order, and
+  failed.
+
 - **2026-12-26 — Before blaming the data, check the model on its own training images.**
   Three runs got worse with every epoch, and I told the owner they were memorising the few mines.
   A one-minute check showed the opposite: confidence fell on the training photos too, which led to

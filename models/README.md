@@ -1,7 +1,8 @@
 # Local model artifacts
 
 Model binaries are never committed. Survey Signal loads only a local model directory
-supplied through `MINEMARK_MODEL`; it never downloads weights while serving.
+supplied through `MINEMARK_MODEL` (and, optionally, an experimental second one through
+`MINEMARK_SECOND_MODEL`); it never downloads weights while serving.
 
 ## Staged baseline
 
@@ -277,9 +278,9 @@ side is 4 to 80 cm on the ground, limits set beforehand and not tuned, gives (10
 | 19-1, no filter | 510 | 4 / 12 | 6 / 15 | 9 / 16 |
 | 19-1, 4 to 80 cm | **379** | 5 / 13 | 7 / 15 | 9 / 16 |
 
-All labelled items in both images are 5 to 57 cm long. The app does not do this yet. It needs a
-known ground sample distance, and anything it hides must be counted and shown on request, because
-larger ordnance exists.
+All labelled items in both images are 5 to 57 cm long. The app offers this as "Only 4–80 cm": off
+by default, applied only where the ground sample distance is measured, and always counting what it
+hides, because larger ordnance exists.
 
 ## Short trial on the drone-view set (2026-12-26): promising for PFM-1, not a usable model
 
@@ -482,6 +483,23 @@ grass 8.2 / 20.3 / 19.5 / 34.6.
   not published.
 - Detections of all three were viewed. The hits are real mines; the strongest false alarms are torn paper
   labels, pale stones, leaves and debris.
+
+**In the app** (generic model plus seed 1 through `MINEMARK_SECOND_MODEL`, 0.15 cut-off, run through the
+real upload path):
+
+| Imagery | View | Candidates to review | PFM-1 | Other items |
+|---|---|---|---|---|
+| DRC 3-1 | generic alone | 1,326 | 2 of 18 | 85 of 113 |
+| | both detectors | 2,414 | 16 of 18 | 94 of 113 |
+| | both, only 4 to 80 cm | 1,622 | 16 of 18 | 94 of 113 |
+| DRC 19-1 | generic alone | 508 | 4 of 10 | 12 of 21 |
+| | both detectors | 926 | 9 of 10 | 14 of 21 |
+| | both, only 4 to 80 cm | 787 | 9 of 10 | 14 of 21 |
+
+The gain costs review time: with the size filter, 22% more candidates in 3-1 and 55% more in 19-1 than the
+generic model gives unfiltered. The filter lost no labelled item here, but every labelled item is 5 to 57 cm
+long, so this says nothing about larger ordnance. Even with both, 2 of 18 and 1 of 10 PFM-1 and many other
+items get no marker.
 
 Limits: 28 PFM-1 in two DRC images and 57 boxes on one lawn, some of them probably the same mines seen
 twice. The mines come from the research group that supplied the training photos, so they may be the same

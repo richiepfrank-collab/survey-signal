@@ -44,6 +44,32 @@ python scripts/stage_model.py --repo PekingU/rtdetr_r18vd --out models/rtdetr-r1
 MINEMARK_MODEL=models/rtdetr-r18vd minemark serve
 ```
 
+## Second detector and size filter
+
+**Experimental second detector.** In the two DRC survey images tested, the generic baseline finds
+only 6 of 28 PFM-1 "butterfly" mines at the default cut-off. It does much better on lawn and dry
+grass, where a second model adds little. A second model can run beside it:
+
+```bash
+MINEMARK_MODEL=models/rtdetr-r18vd MINEMARK_SECOND_MODEL=models/pfm1-second-detector-seed1 minemark serve
+```
+
+Both look at every tile, so detection takes about twice as long and there are more candidates to
+review. A place found by both is one candidate. The review panel and every export say which
+detector found each candidate, what each one called it, and which images the second one looked at,
+and always mark the second as experimental: it has only been tested on mines from the research
+group that supplied its training photos. The two detectors' confidence values are not comparable. If the second model is configured
+but cannot be loaded, uploads are refused; it is never skipped silently. Results, limits, and the
+checksum of the model tested are in [models/README.md](models/README.md); its weights are not
+published.
+
+**Size filter.** Tick "Only 4–80 cm" to hide pending candidates that are too large or too small on
+the ground. It is off by default and only affects the review list. Larger ordnance exists, so the
+header always counts what is hidden. Reviewed candidates and those of unknown size always stay
+visible. Size is known for GeoTIFFs whose coordinates fit their coordinate system, and for photos
+only when the height above ground, the lens, and a camera angle pointing straight down (DJI XMP
+`GimbalPitchDegree`) are all recorded.
+
 ## Positions, sessions, and offline use
 
 **Marker positions.** GeoTIFF orthomosaics are positioned exactly from their transform. For
@@ -93,7 +119,7 @@ requirements, licenses, and video constraints.
 ## Architecture
 
 ```
-images ─► bounded overlapping tiles ─► local RT-DETR detector ─► seam-aware NMS
+images ─► bounded overlapping tiles ─► local RT-DETR detector(s) ─► seam-aware NMS
         ─► pixel→WGS84 georeferencing (EXIF GPS + flight geometry / GeoTIFF CRS)
         ─► SQLite session store + review audit log
         ─► human review UI (Leaflet + crop viewer)

@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from backend import detector
-from backend.detector import Detection, _iou, _nms
+from backend.detector import Detection, _iou, _merge, _nms
 from backend.exports import to_geojson
 from backend.georef import ImageGeo
 from backend.imageio import open_tile_reader
@@ -213,6 +213,7 @@ def client(tmp_path, monkeypatch):
 
     monkeypatch.delenv("MINEMARK_AGL_M", raising=False)
     monkeypatch.delenv("MINEMARK_BASEMAP_URL", raising=False)
+    monkeypatch.setattr(detector, "SECOND_MODEL_PATH", None)
     monkeypatch.setattr(detector, "get_model", lambda: None)
     monkeypatch.setattr(detector, "detect_image", lambda path, progress=None: [
         Detection(190, 140, 210, 160, conf=0.9, label="object"),
@@ -371,13 +372,19 @@ def test_model_identity_hashes_the_weights_file(tmp_path, monkeypatch):
     model_dir.mkdir()
     (model_dir / "model.safetensors").write_bytes(b"weights-v1")
     monkeypatch.setattr(detector, "MODEL_PATH", str(model_dir))
-    monkeypatch.setattr(detector, "_identity", None)
+    monkeypatch.setattr(detector, "_loaded_identities", {})
     identity = detector.model_identity()
     assert identity == {"path": str(model_dir), "weights_file": "model.safetensors",
                         "sha256": hashlib.sha256(b"weights-v1").hexdigest()}
 
     monkeypatch.setattr(detector, "MODEL_PATH", str(tmp_path / "empty"))
     assert detector.model_identity()["sha256"] is None  # re-resolved for a new path
+
+    # Weights staged later, or still being copied, are never remembered under an old hash.
+    (tmp_path / "empty").mkdir()
+    for content in (b"half", b"half and the rest"):
+        (tmp_path / "empty" / "model.safetensors").write_bytes(content)
+        assert detector.model_identity()["sha256"] == hashlib.sha256(content).hexdigest()
 
 
 def test_version_1_session_gains_model_checksum_column(tmp_path):
@@ -398,6 +405,7 @@ def test_version_1_session_gains_model_checksum_column(tmp_path):
 
     store = Store(db)
     assert store.image("old")["model_sha256"] is None
+    assert store.image("old")["second_model"] is None
     store.add_image({"id": "new", "file": "new.jpg", "sha256": "cd", "model": "m",
                      "model_sha256": "ef" * 32}, [])
     assert store.image("new")["model_sha256"] == "ef" * 32
@@ -528,3 +536,311 @@ def test_unsupported_file_in_a_batch_rejects_the_whole_batch_before_saving(clien
             ("files", ("notes.txt", b"not imagery", "text/plain"))])
     assert response.status_code == 415
     assert list(app_module.IMG_DIR.iterdir()) == [] and client.get("/api/jobs").json()["jobs"] == []
+
+
+# --- second detector and physical size ----------------------------------------
+
+def _found(detector_name, x, conf, label):
+    return Detection(x, 0, x + 40, 40, conf=conf, label=label, extra={
+        "found_by": [{"detector": detector_name, "label": label, "conf": conf}]})
+
+
+def _sources(dets):
+    return [(d.label, [(e["detector"], e["label"]) for e in d.extra["found_by"]]) for d in dets]
+
+
+def test_a_place_found_by_both_detectors_is_one_candidate_naming_both():
+    merged = _merge([_found("main", 0, 0.5, "kite"), _found("main", 300, 0.2, "bird")],
+                    [_found("second", 1, 0.4, "PFM-1"), _found("second", 500, 0.3, "PFM-1"),
+                     _found("second", 301, 0.6, "PFM-1")])
+    assert _sources(merged) == [("PFM-1", [("second", "PFM-1"), ("main", "bird")]),
+                                ("kite", [("main", "kite"), ("second", "PFM-1")]),
+                                ("PFM-1", [("second", "PFM-1")])]
+
+
+def test_merging_pairs_the_best_overlap_and_never_drops_a_candidate():
+    near, nearer = _found("main", 0, 0.9, "far"), _found("main", 16, 0.3, "near")
+    merged = _merge([near, nearer], [_found("second", 12, 0.5, "PFM-1")])
+    assert _sources(merged) == [("far", [("main", "far")]),
+                                ("PFM-1", [("second", "PFM-1"), ("main", "near")])]
+    # One large second box over two touching main boxes takes only one of them.
+    wide = Detection(0, 0, 76, 40, conf=0.95, label="PFM-1", extra={
+        "found_by": [{"detector": "second", "label": "PFM-1", "conf": 0.95}]})
+    merged = _merge([_found("main", 0, 0.8, "a"), _found("main", 36, 0.7, "b")], [wide])
+    assert len(merged) == 2 and sum(len(d.extra["found_by"]) for d in merged) == 3
+
+
+class _BoxProcessor(_NoBoxesProcessor):
+    """Stand-in processor whose model always reports the same (x, score) 40 px boxes."""
+
+    def __init__(self, *boxes):
+        self.boxes = boxes
+
+    def post_process_object_detection(self, outputs, target_sizes, threshold):
+        import torch
+
+        return [{"boxes": torch.tensor([[x, 10.0, x + 40, 50.0] for x, _ in self.boxes]),
+                 "scores": torch.tensor([score for _, score in self.boxes]),
+                 "labels": torch.tensor([0] * len(self.boxes))}]
+
+
+def test_both_detectors_run_on_every_tile_and_scoring_uses_only_one(tmp_path, monkeypatch):
+    import torch
+    from PIL import Image
+
+    from scripts import evaluate
+
+    path = tmp_path / "frame.png"
+    Image.new("RGB", (300, 200)).save(path)
+    main, second = _CountingModel(), _CountingModel()
+    monkeypatch.setattr(detector, "_model", (_BoxProcessor((10, 0.6)), main, torch))
+    monkeypatch.setattr(detector, "_second_model", (_BoxProcessor((200, 0.9)), second, torch))
+    monkeypatch.setattr(detector, "SECOND_MODEL_PATH", "models/second")
+    dets = detector.detect_image(str(path))
+    assert [(d.x1, d.extra["found_by"][0]["detector"]) for d in dets] == [(200, "second"), (10, "main")]
+    assert (main.calls, second.calls) == (1, 1)
+
+    main.training, main.eval, main.train = False, lambda: main, lambda mode: None
+    record = evaluate.Record(path, 300, 200, [])
+    scored = evaluate.predict([record], _BoxProcessor((10, 0.6)), main, torch, 0.05)
+    assert [p[2] for p in scored[0]] == [10] and second.calls == 1
+    assert detector.SECOND_MODEL_PATH == "models/second"  # restored for the app
+
+
+def test_a_duplicate_does_not_reappear_when_the_other_detector_wins_the_place(tmp_path,
+                                                                              monkeypatch):
+    import torch
+    from PIL import Image
+
+    path = tmp_path / "frame.png"
+    Image.new("RGB", (300, 200)).save(path)
+    # The main detector's 0.4 box duplicates its 0.5 box, but does not overlap the second's enough.
+    monkeypatch.setattr(detector, "_model",
+                        (_BoxProcessor((20, 0.5), (32, 0.4)), _CountingModel(), torch))
+    monkeypatch.setattr(detector, "_second_model", (_BoxProcessor((10, 0.9)), _CountingModel(), torch))
+    monkeypatch.setattr(detector, "SECOND_MODEL_PATH", "models/second")
+    dets = detector.detect_image(str(path))
+    assert [(d.x1, len(d.extra["found_by"])) for d in dets] == [(10, 2)]
+
+
+def test_a_configured_second_model_that_cannot_load_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(detector, "_second_model", None)
+    monkeypatch.setattr(detector, "SECOND_MODEL_PATH", None)
+    assert detector.get_second_model() is None and detector.second_model_identity() is None
+    monkeypatch.setattr(detector, "SECOND_MODEL_PATH", str(tmp_path / "missing"))
+    with pytest.raises(RuntimeError, match="does not exist"):
+        detector.get_second_model()
+    monkeypatch.setattr(detector, "MODEL_PATH", str(tmp_path))
+    monkeypatch.setattr(detector, "SECOND_MODEL_PATH", f"{tmp_path}/.")
+    with pytest.raises(RuntimeError, match="same model"):
+        detector.get_second_model()
+
+
+@pytest.mark.parametrize(("folder", "reason"), [("missing", "does not exist"),
+                                                ("empty", "could not be loaded")])
+def test_upload_is_refused_when_the_second_model_is_unusable(client, tmp_path, monkeypatch, folder,
+                                                             reason):
+    (tmp_path / "empty").mkdir()
+    monkeypatch.setattr(detector, "_second_model", None)
+    monkeypatch.setattr(detector, "SECOND_MODEL_PATH", str(tmp_path / folder))
+    with _gps_jpeg(tmp_path / "frame.jpg").open("rb") as handle:
+        response = client.post("/api/upload", files={"files": ("frame.jpg", handle, "image/jpeg")})
+    assert response.status_code == 503 and reason in response.json()["detail"]
+    assert client.get("/api/jobs").json()["jobs"] == []
+
+
+@pytest.mark.parametrize(("damage", "reason"), [("weights", "weights are missing"),
+                                                 ("type", "expected an RT-DETR model")])
+def test_a_model_transformers_would_fill_with_random_weights_is_refused(tmp_path, monkeypatch,
+                                                                        damage, reason):
+    import json
+
+    from safetensors.torch import load_file, save_file
+    from transformers import (
+        RTDetrConfig,
+        RTDetrForObjectDetection,
+        RTDetrImageProcessor,
+        RTDetrResNetConfig,
+    )
+
+    backbone = RTDetrResNetConfig(embedding_size=8, hidden_sizes=[8, 8, 8, 8], depths=[1, 1, 1, 1],
+                                  layer_type="basic", out_features=["stage2", "stage3", "stage4"])
+    config = RTDetrConfig(
+        backbone_config=backbone, encoder_in_channels=[8, 8, 8], encoder_hidden_dim=16,
+        encoder_ffn_dim=16, encoder_attention_heads=2, d_model=16, num_queries=5,
+        decoder_in_channels=[16, 16, 16], decoder_ffn_dim=16, decoder_layers=1,
+        decoder_attention_heads=2, num_denoising=0, num_labels=2)
+    RTDetrForObjectDetection(config).save_pretrained(tmp_path)
+    RTDetrImageProcessor().save_pretrained(tmp_path)
+    monkeypatch.setattr(detector, "_loaded_identities", {})
+    detector._load(str(tmp_path))  # whole: accepted
+
+    monkeypatch.setattr(detector, "_loaded_identities", {})
+    if damage == "weights":
+        weights = load_file(tmp_path / "model.safetensors")
+        save_file({k: v.clone() for k, v in weights.items() if "decoder" not in k},
+                  tmp_path / "model.safetensors", metadata={"format": "pt"})
+    else:
+        settings = json.loads((tmp_path / "config.json").read_text())
+        settings["model_type"] = "rt_detr_v2"
+        (tmp_path / "config.json").write_text(json.dumps(settings))
+    with pytest.raises(RuntimeError, match=reason):
+        detector._load(str(tmp_path))
+    assert detector._loaded_identities == {}
+
+
+def test_every_export_says_which_detector_found_a_candidate(client, tmp_path, monkeypatch):
+    main_sha, second_sha = "ab" * 32, "cd" * 32
+    monkeypatch.setattr(detector, "model_identity",
+                        lambda: {"path": "models/main", "weights_file": "x", "sha256": main_sha})
+    monkeypatch.setattr(detector, "second_model_identity",
+                        lambda: {"path": "models/two", "weights_file": "x", "sha256": second_sha})
+    both = _found("main", 100, 0.5, "kite")
+    both.extra["found_by"].append({"detector": "second", "label": "PFM-1", "conf": 0.4})
+    monkeypatch.setattr(detector, "detect_image",
+                        lambda path, progress=None: [both, _found("second", 200, 0.3, "PFM-1")])
+    upload_and_wait(client, _gps_jpeg(tmp_path / "frame.jpg", xmp={"RelativeAltitude": "+40.00"}))
+    for d in client.get("/api/detections").json()["detections"]:
+        client.post(f"/api/detections/{d['id']}/status/confirmed")
+
+    gj = client.get("/api/export/geojson").json()
+    by_label = {f["properties"]["label"]: f["properties"] for f in gj["features"]}
+    assert by_label["kite"]["model_sha256"] == main_sha
+    assert by_label["PFM-1"]["model_sha256"] == second_sha
+    assert by_label["kite"]["found_by"] == [
+        {"detector": "main detector", "label": "kite", "confidence": 0.5,
+         "model_sha256": main_sha},
+        {"detector": "second detector (experimental)", "label": "PFM-1", "confidence": 0.4,
+         "model_sha256": second_sha}]
+    assert gj["properties"]["models"] == [
+        {"path": "models/main", "sha256": main_sha},
+        {"path": "models/two", "sha256": second_sha, "role": "second detector (experimental)"}]
+    assert "not been confirmed" in gj["properties"]["second_detector_note"]
+    for text in (client.get("/api/export/kml").text, client.get("/api/export/report").text):
+        assert "second detector (experimental): PFM-1 0.40" in text
+        assert second_sha in text and "not been confirmed" in text
+    assert client.get("/api/config").json()["second_model_sha256"] == second_sha
+
+
+def test_exports_say_which_images_the_second_detector_looked_at(client, tmp_path, monkeypatch):
+    from PIL import Image
+
+    nogps = tmp_path / "nogps.jpg"
+    Image.new("RGB", (400, 300)).save(nogps, format="JPEG")
+    upload_and_wait(client, _gps_jpeg(tmp_path / "before.jpg"))
+    monkeypatch.setattr(detector, "second_model_identity",
+                        lambda: {"path": "models/two", "weights_file": "x", "sha256": "cd" * 32})
+    monkeypatch.setattr(detector, "detect_image",
+                        lambda path, progress=None: [_found("second", 200, 0.3, "PFM-1")])
+    upload_and_wait(client, nogps)
+    for d in client.get("/api/detections").json()["detections"]:
+        client.post(f"/api/detections/{d['id']}/status/confirmed")
+
+    gj = client.get("/api/export/geojson").json()
+    ran = {i["source_image"].split("_")[1]: i["second_detector_ran"]
+           for i in gj["properties"]["images"]}
+    assert ran == {"before.jpg": False, "nogps.jpg": True}
+    not_run = "second detector (experimental) was not run on this image"
+    assert all(not_run in f["properties"]["found_by_text"] for f in gj["features"])
+    missing = gj["properties"]["unlocated_candidates"][0]  # no position, but still attributed
+    assert missing["found_by"][0]["detector"] == "second detector (experimental)"
+    assert missing["found_by"][0]["model_sha256"] == "cd" * 32
+    assert "[second detector (experimental): PFM-1 0.30]" in gj["properties"]["warning"]
+    kml, report = client.get("/api/export/kml").text, client.get("/api/export/report").text
+    for text in (kml, report):
+        assert "ran on 1 of 2 image(s) (not on " in text and not_run in text
+        assert "_before.jpg). Its results" in text  # the image it missed is named
+    assert "second: not run" in report
+
+
+def test_exports_from_the_main_detector_alone_do_not_mention_a_second(client, tmp_path):
+    upload_and_wait(client, _gps_jpeg(tmp_path / "frame.jpg"))
+    det = client.get("/api/detections").json()["detections"][0]
+    client.post(f"/api/detections/{det['id']}/status/confirmed")
+    for kind in ("geojson", "kml", "report"):
+        assert "experimental" not in client.get(f"/api/export/{kind}").text
+
+
+@pytest.mark.parametrize(("crs", "origin", "pixel", "expected"), [
+    # 1e-5 degrees at 60 N: about 0.558 m east-west and 1.114 m north-south.
+    ("EPSG:4326", (10.0, 60.0), 1e-5, (0.5580, 1.1141)),
+    # Web Mercator metres are stretched by about 1/cos(latitude): from the ellipsoid at 60 N.
+    ("EPSG:3857", (1_113_194.9, 8_399_737.9), 1.0, (0.5013, 0.5004)),
+    ("EPSG:32632", (500_000.0, 6_651_411.0), 0.05, (0.05, 0.05)),
+])
+def test_geotiff_scale_is_measured_on_the_ground_in_any_crs(tmp_path, crs, origin, pixel, expected):
+    rasterio = pytest.importorskip("rasterio")
+    from rasterio.transform import from_origin
+
+    from backend.georef import extract_geo
+
+    path = tmp_path / "ortho.tif"
+    with rasterio.open(path, "w", driver="GTiff", width=20, height=20, count=3, dtype="uint8",
+                       crs=crs, transform=from_origin(*origin, pixel, pixel)) as dst:
+        dst.write(np.zeros((3, 20, 20), dtype=np.uint8))
+    geo = extract_geo(str(path))
+    assert (geo.gsd_m, geo.gsd_y_m) == pytest.approx(expected, rel=2e-3)
+    assert geo.size_m(10, 2) == pytest.approx(max(10 * expected[0], 2 * expected[1]), rel=2e-3)
+    assert geo.describe()["quality"] == "georeferenced"
+
+
+def test_photo_size_is_reported_only_when_the_scale_was_measured(tmp_path, monkeypatch):
+    from backend.georef import extract_geo
+
+    monkeypatch.delenv("MINEMARK_AGL_M", raising=False)
+    height = {"RelativeAltitude": "+40.00", "GimbalPitchDegree": "-90.00"}
+    known = extract_geo(str(_gps_jpeg(tmp_path / "a.jpg", xmp=height)))  # heading unknown: no matter
+    assert known.size_m(3, 2) == pytest.approx(3 * 40 * 43.2666 / (24 * 500))
+    for name, options in {
+        "sea-level.jpg": {"xmp": {"GimbalPitchDegree": "-90.00"}},
+        "no-pitch.jpg": {"xmp": {"RelativeAltitude": "+40.00"}},
+        "no-lens.jpg": {"xmp": height, "focal_35": None},
+        "oblique.jpg": {"xmp": {**height, "GimbalPitchDegree": "-45.00"}},
+    }.items():
+        assert extract_geo(str(_gps_jpeg(tmp_path / name, **options))).size_m(3, 2) is None, name
+    monkeypatch.setenv("MINEMARK_AGL_M", "20")
+    assert extract_geo(str(tmp_path / "sea-level.jpg")).size_m(3, 2) is not None
+
+
+@pytest.mark.parametrize(("crs", "origin", "pixel"), [
+    ("EPSG:4326", (500000, 9400000), 0.02),  # UTM metres labelled as degrees
+    ("EPSG:4326", (0, 0), 0.01),  # local metres labelled as degrees: 1.1 km pixels
+    ("EPSG:32735", (29, -5), 1e-7),  # degrees labelled as UTM: 0.1 micrometre pixels
+])
+def test_mislabelled_geotiff_is_flagged_and_does_not_break_the_session(client, tmp_path, crs,
+                                                                       origin, pixel):
+    rasterio = pytest.importorskip("rasterio")
+    from rasterio.transform import from_origin
+
+    path = tmp_path / "wrong.tif"
+    with rasterio.open(path, "w", driver="GTiff", width=400, height=300, count=3, dtype="uint8",
+                       crs=crs, transform=from_origin(*origin, pixel, pixel)) as dst:
+        dst.write(np.zeros((3, 300, 400), dtype=np.uint8))
+    job = upload_and_wait(client, path)
+    geo = _image(client, job["id"])["geo"]  # raises if a NaN reached the JSON
+    assert geo["scale_measured"] is False and "do not fit" in geo["warnings"][0]
+    found = client.get("/api/detections").json()["detections"]
+    assert found and all(d["extra"]["size_m"] is None for d in found)
+    client.post(f"/api/detections/{found[0]['id']}/status/confirmed")
+    hazard = client.get("/api/export/geojson").json()["features"][0]["properties"]
+    assert hazard["position_quality"] == "unverified"  # never the best label on a wrong position
+    assert "position=unverified" in client.get("/api/export/kml").text
+
+
+def test_interrupted_session_upgrade_leaves_it_openable(tmp_path, monkeypatch):
+    import sqlite3
+
+    from backend import store as store_module
+
+    db = tmp_path / "session.sqlite3"
+    store_module.Store(db).add_image({"id": "a", "file": "a.jpg", "sha256": "ab"}, [])
+    conn = sqlite3.connect(db)  # turn it back into a version 3 session
+    conn.executescript("ALTER TABLE images DROP COLUMN second_model;"
+                       "ALTER TABLE images DROP COLUMN second_model_sha256;"
+                       "PRAGMA user_version = 3;")
+    conn.close()
+    with monkeypatch.context() as patch:
+        patch.setattr(store_module, "_SCHEMA", "THIS FAILS")  # after the columns were added
+        with pytest.raises(sqlite3.OperationalError):
+            store_module.Store(db)
+    assert store_module.Store(db).image("a")["second_model"] is None

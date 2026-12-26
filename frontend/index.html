@@ -40,6 +40,7 @@
   <span id="unlocated" class="warn"></span>
   <label class="muted">Show confidence ≥ <output id="thresholdValue">0.15</output>
     <input id="threshold" type="range" min="0.05" max="0.95" step="0.05" value="0.15"></label>
+  <label class="muted"><input id="sizeFilter" type="checkbox"> Only 4–80 cm</label>
   <span style="flex:1"></span>
   <a class="btn" href="/api/export/geojson">GeoJSON</a>
   <a class="btn" href="/api/export/kml">KML</a>
@@ -53,6 +54,7 @@
     <h3 style="margin-top:0">Review <span class="muted" id="pos"></span></h3>
     <img id="crop" alt="detection crop">
     <div id="meta" class="muted"></div>
+    <div id="foundby" class="muted"></div>
     <div id="geowarn"></div>
     <div class="row">
       <button class="confirm" onclick="mark('confirmed')">✓ Confirm (y)</button>
@@ -67,6 +69,9 @@
     <p class="muted">Keyboard: <b>y</b> confirm · <b>n</b> reject · <b>u</b> unsure · <b>←/→</b> navigate · <b>p</b> next pending.
     Counts cover every candidate, including those below the confidence threshold.
     Markers: amber = pending, green = confirmed, red = rejected, orange = unsure.</p>
+    <p class="muted">“Only 4–80 cm” hides pending candidates whose longer side is outside that range on the ground.
+    Larger ordnance exists, so review the hidden ones too. Candidates of unknown size and reviewed ones always stay.</p>
+    <p class="muted" id="secondNote" hidden></p>
     <p class="muted">The map backdrop is your own uploaded imagery, served from this machine.
     Decisions are saved as you make them and recorded against the analyst name above.</p>
   </aside>
@@ -100,15 +105,25 @@ async function loadConfig() {
   }
 }
 
-async function loadImages() {
-  const r = await (await fetch('/api/images')).json();
+function showImages(list) {
   images = {};
-  for (const im of r.images) {
+  for (const im of list) {
     images[im.id] = im;
     if (im.bounds && !overlays[im.id]) {
       overlays[im.id] = L.imageOverlay(`/api/image/${im.id}/preview`, im.bounds).addTo(map);
     }
   }
+  // Based on the stored images, not on the current server setting: what matters is what ran.
+  const missed = list.filter(im => !im.second_model).map(im => im.file);
+  const covered = list.length - missed.length;
+  const note = document.getElementById('secondNote');
+  note.hidden = !covered;
+  note.textContent = covered
+    ? `A second, experimental detector ran on ${covered} of ${list.length} image(s)` +
+      (missed.length ? ` (not on ${missed.join(', ')})` : '') + '. Its results have not ' +
+      'been confirmed on imagery from an independent source, and the two detectors\' confidence values are ' +
+      'not comparable. Dashed markers were found only by the second detector.'
+    : '';
 }
 const colors = {pending:'#f59e0b', confirmed:'#10b981', rejected:'#ef4444', unsure:'#f97316'};
 
@@ -139,23 +154,29 @@ const watchedJobs = new Set();
 let pollTimer = null;
 async function pollJobs() {
   clearTimeout(pollTimer);
+  // One failed request must not end the polling: finished work would never appear.
+  const again = await followJobs().catch(() => true);
+  clearTimeout(pollTimer);
+  if (again) pollTimer = setTimeout(pollJobs, 1000);
+}
+
+// Returns whether to look again. A finished job stays watched until its candidates are in the list.
+async function followJobs() {
   const jobs = (await (await fetch('/api/jobs')).json()).jobs;
-  let finished = false;
-  for (const j of jobs) {
-    if (j.status === 'queued' || j.status === 'running') watchedJobs.add(j.id);
-    else if (watchedJobs.has(j.id) && j.status === 'done') { watchedJobs.delete(j.id); finished = true; }
-  }
+  const active = jobs.filter(j => j.status === 'queued' || j.status === 'running');
+  active.forEach(j => watchedJobs.add(j.id));
+  const finished = jobs.filter(j => j.status === 'done' && watchedJobs.has(j.id));
   renderJobs(jobs.filter(j => watchedJobs.has(j.id)));
-  if (finished) {
+  if (finished.length) {
     await refresh(selectedId === null);
+    finished.forEach(j => watchedJobs.delete(j.id));
+    renderJobs(jobs.filter(j => watchedJobs.has(j.id)));
     if (selectedId === null) {
       const pending = dets.findIndex(d => d.status === 'pending');
       if (pending >= 0) select(pending);
     }
   }
-  if (jobs.some(j => j.status === 'queued' || j.status === 'running')) {
-    pollTimer = setTimeout(() => pollJobs().catch(() => {}), 1000);
-  }
+  return active.length > 0;
 }
 
 function renderJobs(jobs) {
@@ -180,19 +201,55 @@ function renderJobs(jobs) {
   }));
 }
 
+// Longer side on the ground, in metres. Tested on small ordnance only; see models/README.md.
+const SIZE_RANGE_M = [0.04, 0.80];
+const sizeFilter = document.getElementById('sizeFilter');
+function sizeOf(d) { return d.extra.size_m ?? null; }  // null: the image has no measured scale
+function outsideSizeRange(d) {
+  const size = sizeOf(d);
+  return size !== null && (size < SIZE_RANGE_M[0] || size > SIZE_RANGE_M[1]);
+}
+// Never hides reviewed candidates or ones of unknown size.
+function hiddenBySize(d) { return sizeFilter.checked && d.status === 'pending' && outsideSizeRange(d); }
+
+const detectorNames = {main: 'main detector', second: 'second detector (experimental)'};
+function foundBy(d) { return d.extra.found_by || [{detector: 'main', label: d.label, conf: d.conf}]; }
+function onlySecond(d) { return foundBy(d).every(e => e.detector === 'second'); }
+
+let refreshes = 0, shown = 0, fitNext = false;  // shown: the refresh now on screen, 0 before any
+let decisions = 0;
+const decided = new Map();  // detection id -> its last decision saved from this page
+
 async function refresh(fit = true) {
-  await loadImages();
-  const r = await (await fetch('/api/detections')).json();
-  allDets = r.detections.sort((a, b) => b.conf - a.conf);
+  fitNext = fitNext || fit;
+  const mine = ++refreshes, before = decisions;
+  const {detections} = await (await fetch('/api/detections')).json();
+  const list = (await (await fetch('/api/images')).json()).images;
+  if (mine < shown) return;  // answers can arrive out of order: never go back to an older list
+  shown = mine;
+  for (const d of detections) {  // decisions saved since the request began may be missing from it
+    const made = decided.get(d.id);
+    if (made && made.number > before) { d.status = made.status; d.reviewed_by = made.who; }
+  }
+  showImages(list);
+  allDets = detections.sort((a, b) => b.conf - a.conf);
+  render(fitNext);
+  fitNext = false;
+}
+
+// Rebuild the visible list and markers from allDets and the current controls. Control changes
+// call this at once, so the list, the hidden counts and the messages can never disagree.
+function render(fit = false) {
   const threshold = Number(document.getElementById('threshold').value);
-  dets = allDets.filter(d => d.conf >= threshold);
+  dets = allDets.filter(d => d.conf >= threshold && !hiddenBySize(d));
   Object.values(markers).forEach(m => map.removeLayer(m));
   markers = {};
   const pts = [];
   dets.forEach((d, i) => {
     if (d.lat == null) return;
     pts.push([d.lat, d.lon]);
-    markers[d.id] = L.circleMarker([d.lat, d.lon], {radius:8, color:colors[d.status], fillOpacity:.7})
+    markers[d.id] = L.circleMarker([d.lat, d.lon], {radius:8, color:colors[d.status], fillOpacity:.7,
+                                                     dashArray: onlySecond(d) ? '3 3' : null})
       .addTo(map).on('click', () => select(indexOf(d.id)));
   });
   const boxes = Object.values(images).filter(im => im.bounds).flatMap(im => im.bounds);
@@ -200,20 +257,30 @@ async function refresh(fit = true) {
   if (selectedId !== null) {
     const i = indexOf(selectedId);
     if (i >= 0) select(i, false);
-    else clearSelection('The selected candidate is below the confidence threshold. ' +
-                        'Lower the threshold or pick another candidate.');
+    else {
+      const d = allDets.find(x => x.id === selectedId);
+      clearSelection(d && d.conf >= threshold
+        ? 'The selected candidate is outside 4–80 cm. Untick the size filter or pick another candidate.'
+        : 'The selected candidate is below the confidence threshold. ' +
+          'Lower the threshold or pick another candidate.');
+    }
   }
   counts();
 }
 
 function counts() {
-  // Totals cover every candidate, so the threshold can never hide unreviewed work.
+  // Totals cover every candidate, so the threshold and size filter can never hide unreviewed work.
   const c = {confirmed:0, rejected:0, unsure:0, pending:0};
   allDets.forEach(d => c[d.status]++);
-  const hidden = allDets.filter(d => d.status === 'pending').length -
-                 dets.filter(d => d.status === 'pending').length;
-  document.getElementById('hidden').textContent =
-    hidden ? `${hidden} pending below threshold — lower it to review them` : '';
+  const {below, size} = hiddenPending();
+  const notes = [];
+  if (below) notes.push(`${below} pending below threshold — lower it to review them`);
+  if (size) notes.push(`${size} pending outside 4–80 cm — untick the size filter to review them`);
+  if (sizeFilter.checked) {
+    const unknown = dets.filter(d => d.status === 'pending' && sizeOf(d) === null).length;
+    if (unknown) notes.push(`${unknown} pending of unknown size still shown`);
+  }
+  document.getElementById('hidden').textContent = notes.join(' · ');
   document.getElementById('counts').innerHTML =
     Object.entries(c).map(([k,v]) => `<span class="badge b-${k}">${k}: ${v}</span>`).join(' ');
   // Reviewed hazards without a map position cannot be GeoJSON/KML features; say so.
@@ -224,6 +291,14 @@ function counts() {
     : '';
 }
 
+// Pending candidates kept out of the list, each counted once under the control that hides it.
+function hiddenPending() {
+  const threshold = Number(document.getElementById('threshold').value);
+  const pending = allDets.filter(d => d.status === 'pending');
+  const below = pending.filter(d => d.conf < threshold).length;
+  return {below, size: pending.filter(d => d.conf >= threshold && hiddenBySize(d)).length};
+}
+
 function indexOf(id) { return dets.findIndex(d => d.id === id); }
 
 function clearSelection(note) {
@@ -231,6 +306,7 @@ function clearSelection(note) {
   document.getElementById('crop').removeAttribute('src');
   document.getElementById('meta').textContent = note;
   document.getElementById('geowarn').textContent = '';
+  document.getElementById('foundby').textContent = '';
   document.getElementById('pos').textContent = '';
 }
 
@@ -240,10 +316,15 @@ function select(i, pan = true) {
   selectedId = d.id;
   document.getElementById('crop').src = `/api/crop/${d.id}`;
   document.getElementById('meta').textContent =
-    `${d.label} · conf ${d.conf.toFixed(2)} · ${d.status} · ${d.image}` +
+    `${d.label} · conf ${d.conf.toFixed(2)} · ${d.status} · ` +
+    (sizeOf(d) !== null ? `about ${(100 * sizeOf(d)).toFixed(0)} cm · ` : 'size unknown · ') + d.image +
     (d.lat != null ? ` · ${d.lat.toFixed(6)}, ${d.lon.toFixed(6)} (${d.position_quality || 'unknown'} position)` : ' · no GPS') +
     (d.reviewed_by ? ` · last reviewed by ${d.reviewed_by}` : '');
-  const geo = (images[d.image_id] || {}).geo;
+  const image = images[d.image_id] || {}, geo = image.geo;
+  document.getElementById('foundby').textContent = image.second_model
+    ? 'Found by ' + foundBy(d).map(e => `${detectorNames[e.detector]}: ${e.label} ${e.conf.toFixed(2)}`).join(' · ')
+    : Object.values(images).some(im => im.second_model)
+      ? 'Found by main detector. The second detector (experimental) was not run on this image.' : '';
   document.getElementById('geowarn').textContent =
     geo && geo.warnings.length ? '⚠ Position check: ' + geo.warnings.join(' ') : '';
   document.getElementById('pos').textContent = `${i+1}/${dets.length}`;
@@ -262,7 +343,9 @@ async function mark(status) {
   }
   // The list may have been rebuilt while the request was in flight: update by id.
   const d = allDets.find(x => x.id === id);
+  decided.set(id, {number: ++decisions, status, who});
   if (d) { d.status = status; d.reviewed_by = who; }
+  if (d && indexOf(id) < 0) render();  // a filter had put it away while it was pending
   if (markers[id]) markers[id].setStyle({color: colors[status]});
   counts();
   if (selectedId === id) step(1);
@@ -275,9 +358,12 @@ function nextPending() {
     const i = (start + k + dets.length) % dets.length;
     if (dets[i].status === 'pending') return select(i);
   }
-  clearSelection(document.getElementById('hidden').textContent
-    ? 'No pending candidates above the threshold. Lower it to review the rest.'
-    : 'Every candidate has been reviewed.');
+  if (!shown) return clearSelection('The candidate list has not loaded yet. Wait a moment, or reload the page.');
+  const {below, size} = hiddenPending();
+  clearSelection(!below && !size ? 'Every candidate has been reviewed.'
+    : 'No pending candidates left in view.' +
+      (below ? ` ${below} are below the threshold. Lower it to review the rest.` : '') +
+      (size ? ` ${size} are outside 4–80 cm. Untick the size filter to review them.` : ''));
 }
 
 function step(n) {
@@ -287,8 +373,11 @@ function step(n) {
 
 document.getElementById('threshold').addEventListener('input', e => {
   document.getElementById('thresholdValue').textContent = Number(e.target.value).toFixed(2);
+  render();
   refresh(false);
 });
+
+sizeFilter.addEventListener('change', () => { sizeFilter.blur(); render(); refresh(false); });
 
 document.addEventListener('keydown', e => {
   if (e.key === 'y') mark('confirmed');
@@ -300,7 +389,7 @@ document.addEventListener('keydown', e => {
 });
 loadConfig().catch(() => {});
 refresh();
-pollJobs().catch(() => {});
+pollJobs();
 </script>
 </body>
 </html>

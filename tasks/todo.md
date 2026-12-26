@@ -725,7 +725,7 @@ One short run proves little: earlier ones differed by 9 and 15 PFM-1. Fixed befo
   worse on 19-1 and at 0.5, 1, 2 and 5 proposals per tile on dry grass.
 
 - [x] Run and score seeds 2 and 3
-- [ ] Owner to decide: add the seed 1 model to the app as a second detector beside the generic one
+- [x] Owner decided 2026-12-26: add the seed 1 model to the app as a second detector (next section)
 - [ ] Confirm on PFM-1 from another source
 
 ### Review
@@ -734,3 +734,32 @@ One short run proves little: earlier ones differed by 9 and 15 PFM-1. Fixed befo
 - Strictly, only seed 1 meets the pass mark. Seeds 2 and 3 find 42 PFM-1 against 44 at 5 proposals per tile
   on dry grass, and match or beat the generic model everywhere else in it.
 - Other items in 3-1 stay well below the generic model, so it can only be an addition.
+
+## 2026-12-26 — Experimental second detector and size filter in the app
+
+- [x] `MINEMARK_SECOND_MODEL` (off unless set): both detectors run on every tile. A place found by both is one
+      candidate that keeps what each detector said. A missing second model stops the upload; it is never skipped.
+- [x] Every candidate, the UI, and every export say which detector found it; the second is always called experimental
+- [x] Record the second model's path and SHA-256 per image (schema 4; older sessions open unchanged)
+- [x] Size in metres for GeoTIFFs in any CRS (the DRC mosaics are in degrees, so they had no scale at all) and for
+      photos only when height and lens are measured, not assumed
+- [x] Size filter, 4 to 80 cm, off by default: hides only pending candidates of known size, and says how many
+- [x] `scripts/evaluate.py` always scores one model, whatever is configured for the app
+- [x] Check on the real DRC images that the app gives the numbers in `models/README.md`
+- [x] Independent review, full tests, pull request
+
+### Review
+
+- **Real images, through the app's own upload path:** 3-1 gives 2,414 candidates with 16 of 18 PFM-1 and 94 of 113
+  others; 19-1 gives 926 with 9 of 10 and 14 of 21. Both match figures worked out separately from raw detections.
+  With the size filter: 1,622 and 787 candidates, and no labelled item lost. Table in `models/README.md`.
+- **The real screen was viewed** with the 3-1 session: 2,414 pending, 792 counted as hidden, sizes and detectors named.
+- **Two independent reviews.** The first found faults in the screen, sizes, matching, exports and upgrade; the second,
+  a recheck of those fixes, found six more, two of them made by the fixes. The serious one: when a list refresh
+  failed, new candidates stayed missing while `p` said everything had been reviewed. All are fixed, each with a test
+  except the README wording; the new browser tests were seen to fail with the fixes taken out.
+- **Worth knowing:** Transformers only warns when weights are missing and fills them with random values. Both
+  detectors now refuse such a model. A GeoTIFF whose coordinates do not fit its CRS is now exported as `unverified`.
+- **Tests:** 46 pipeline, 13 browser, 45 training and data-set; ruff clean.
+- **Still open:** PFM-1 from an independent source; real DJI photos (sizes and positions for photos are tested on
+  made-up metadata only); a person checking the 131 boxes in 3-1; whether to publish the second model's weights.
