@@ -128,6 +128,24 @@ def selection_score(report: dict, class_name: str | None) -> float:
     return (report["per_class"][class_name]["ap50"] if class_name else report["map50"]) or 0.0
 
 
+def score_real_queries_only(model) -> None:
+    """Keep the denoising copies out of the final layer's loss.
+
+    In training, RT-DETR also decodes noisy copies of the labels. transformers (seen in 4.57.6)
+    removes them from every decoder layer's loss except the last, where they win the matching
+    because they start next to the answer. The real queries, the only ones used for detection,
+    are then all taught "no object", and confidence falls the longer the training runs.
+    """
+    original = model.loss_function
+
+    def loss(logits, labels, device, pred_boxes, config, *args, **kwargs):
+        real = config.num_queries  # the copies come first
+        return original(logits[:, -real:], labels, device, pred_boxes[:, -real:], config,
+                        *args, **kwargs)
+
+    model.loss_function = loss
+
+
 def build_dataset(records: list[Record], processor, tile: int, seed: int,
                   small_prob: float = 0.0, small_size: tuple[float, float] = (10.0, 60.0)):
     import torch
@@ -244,6 +262,7 @@ def main(argv: list[str] | None = None) -> dict:
         label2id={v: k for k, v in id2label.items()}, ignore_mismatched_sizes=True,
         initializer_bias_prior_prob=0.01,
     ).to(device)
+    score_real_queries_only(model)
 
     backbone = [p for n, p in model.named_parameters() if "backbone" in n and p.requires_grad]
     head = [p for n, p in model.named_parameters() if "backbone" not in n and p.requires_grad]
@@ -285,7 +304,8 @@ def main(argv: list[str] | None = None) -> dict:
         state = torch.load(checkpoint_path, map_location=device, weights_only=False)
         if state.get("selection", "not recorded") != selection:
             raise SystemExit("--resume needs the same --small-prob, --small-size and "
-                             "--select-class as the interrupted run, because they decide how checkpoints are compared.")
+                             "--select-class as the interrupted run, because they decide how "
+                             "checkpoints are compared.")
         model.load_state_dict(state["model"])
         optimizer.load_state_dict(state["optimizer"])
         scheduler.load_state_dict(state["scheduler"])

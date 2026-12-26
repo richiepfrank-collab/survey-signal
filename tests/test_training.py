@@ -361,6 +361,43 @@ def test_checkpoint_can_be_chosen_on_one_class():
     assert train.selection_score(report, "Casing") == 0.0
 
 
+def _tiny_rtdetr(transformers):
+    """A tiny randomly initialised RT-DETR."""
+    return transformers.RTDetrForObjectDetection(transformers.RTDetrConfig(
+        backbone_config=transformers.RTDetrResNetConfig(
+            embedding_size=8, hidden_sizes=[8, 16, 24, 32], depths=[1, 1, 1, 1],
+            layer_type="basic", out_features=["stage2", "stage3", "stage4"]),
+        encoder_in_channels=[16, 24, 32], encoder_hidden_dim=32, d_model=32,
+        encoder_ffn_dim=32, decoder_ffn_dim=32, encoder_attention_heads=2,
+        decoder_attention_heads=2, decoder_layers=1, decoder_in_channels=[32, 32, 32],
+        num_queries=12, num_denoising=4, num_labels=80))
+
+
+def test_final_layer_is_never_scored_on_the_denoising_copies(monkeypatch):
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    pytest.importorskip("scipy")
+    import train
+    from transformers.loss import loss_rt_detr
+
+    torch.manual_seed(0)
+    model = _tiny_rtdetr(transformers).train()
+    sizes, original = [], loss_rt_detr.RTDetrHungarianMatcher.forward
+
+    def matcher(self, outputs, targets):
+        sizes.append(outputs["logits"].shape[1])
+        return original(self, outputs, targets)
+
+    monkeypatch.setattr(loss_rt_detr.RTDetrHungarianMatcher, "forward", matcher)
+    labels = [{"class_labels": torch.tensor([3]), "boxes": torch.tensor([[0.5, 0.5, 0.2, 0.1]])}]
+    train.score_real_queries_only(model)
+    output = model(pixel_values=torch.rand(1, 3, 160, 160), labels=labels)
+    assert output.denoising_meta_values["dn_num_split"][0] > 0  # the copies are really there
+    assert sizes and set(sizes) == {model.config.num_queries}
+    output.loss.backward()
+    assert torch.isfinite(output.loss)
+
+
 def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     torch = pytest.importorskip("torch")
     transformers = pytest.importorskip("transformers")
@@ -371,18 +408,10 @@ def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
         _make_split(data / split)
     (data / "data-iid" / "ITA.yaml").write_text("names:\n  0: Butterfly\n  1: Starfish\n")
 
-    # A tiny randomly initialised RT-DETR standing in for the staged COCO checkpoint.
+    # Stands in for the staged COCO checkpoint.
     torch.manual_seed(0)
-    config = transformers.RTDetrConfig(
-        backbone_config=transformers.RTDetrResNetConfig(
-            embedding_size=8, hidden_sizes=[8, 16, 24, 32], depths=[1, 1, 1, 1],
-            layer_type="basic", out_features=["stage2", "stage3", "stage4"]),
-        encoder_in_channels=[16, 24, 32], encoder_hidden_dim=32, d_model=32,
-        encoder_ffn_dim=32, decoder_ffn_dim=32, encoder_attention_heads=2,
-        decoder_attention_heads=2, decoder_layers=1, decoder_in_channels=[32, 32, 32],
-        num_queries=12, num_denoising=4, num_labels=80)
     init = tmp_path / "init"
-    transformers.RTDetrForObjectDetection(config).save_pretrained(init)
+    _tiny_rtdetr(transformers).save_pretrained(init)
     transformers.RTDetrImageProcessor(size={"height": 160, "width": 160}).save_pretrained(init)
 
     out = tmp_path / "model"
