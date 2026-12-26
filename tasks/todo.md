@@ -699,4 +699,13 @@ Fixed before any DRC or dry-grass result was seen:
 - Same comparison and same pass mark as above. This is a second look at the same test images, so a
   pass needs confirming on imagery not used so far.
 
-- [ ] Choose, score, view the detections by eye
+- [x] Choose, score, view the detections by eye
+- [ ] Finish the free trial with the fixed training; do the same rescoring for the SULAND_v2 model
+
+### Review
+
+- The final epoch won in all three runs. At 0.15 the models now find 4 to 7 of 18 PFM-1 in 3-1 (generic: 2) and
+  7 of 10 in 19-1 (generic: 4), with far fewer proposals, but little other ordnance.
+- Fails the pass mark on dry grass in run 2, so nothing is added to the app.
+- The upstream fault was already reported and fixed (transformers 5.18.0), so no report was sent. I had
+  told the owner the newest release still had it, after reading only part of the file.

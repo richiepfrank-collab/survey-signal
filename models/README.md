@@ -393,6 +393,52 @@ only ones used for detection, are taught "no object". `scripts/train.py` now rem
 trials, and these three. Their results stand as measured, but they do not show what this training
 data can do.
 
+### The same three runs without the spoiled layer (2026-12-26)
+
+The fault affects only the last of the three decoder layers. The layer before it is sound: in run 1 its
+median confidence is 0.94 on training items and 0.89 on the gravel flight, against 0.03 and 0.02. Dropping
+the last layer leaves an ordinary two-layer RT-DETR that the app can load. For each run the final epoch
+scored best on the gravel flight and garden (PFM-1 AP50 82 to 90 full size, 32 to 35 shrunken), so that is
+the one scored here. That rule was written down first, but it is a second look at the same test images.
+
+At the app's 0.15 cut-off, 1024 px tiles:
+
+| Imagery | | Generic | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|---|---|
+| DRC 3-1 | proposals | 1,326 | 185 | 166 | 264 |
+| | PFM-1 of 18 / others of 113 | 2 / 85 | 6 / 10 | 7 / 10 | 4 / 10 |
+| DRC 19-1 | proposals | 508 | 260 | 208 | 215 |
+| | PFM-1 of 10 / others of 21 | 4 / 12 | 7 / 1 | 7 / 3 | 7 / 4 |
+| Dry grass, 354 tiles | proposals per tile | 5.2 | 0.35 | 0.41 | 0.35 |
+| | PFM-1 of 57 | 44 | 29 | 19 | 23 |
+| | empty tiles with a false alarm, of 288 | 283 | 65 | 90 | 66 |
+
+At equal review effort, generic / run 1 / run 2 / run 3:
+
+| Imagery | Proposals reviewed | PFM-1 | Other items |
+|---|---|---|---|
+| DRC 3-1 | best 500 | 0 / 7 / 7 / 5 | 58 / 13 / 16 / 13 |
+| | best 1,000 | 2 / 11 / 8 / 6 | 81 / 20 / 20 / 15 |
+| DRC 19-1 | best 500 | 4 / 7 / 7 / 9 | 12 / 1 / 5 / 6 |
+| | best 1,000 | 6 / 7 / 9 / 9 | 15 / 2 / 7 / 7 |
+| Dry grass | 0.5 per tile | 18 / 31 / 19 / 26 | |
+| | 1 per tile | 27 / 32 / 24 / 31 | |
+| | 2 and 5 per tile | 34, 44 / 34, 38 / 27, 31 / 36, 40 | |
+
+- **As a second detector for PFM-1 it is useful but not proven.** Adding all its proposals to the generic
+  model's at 0.15 raises PFM-1 in 3-1 from 2 to 6 to 8 of 18 and in 19-1 from 4 to 8 of 10, for 139 to 240 more
+  proposals per image; on dry grass from 44 to 46 to 48 of 57. Reviewing as many more of the generic
+  model's own proposals instead finds 2 and 6 PFM-1, but about 10 more other items in 3-1.
+- **It still fails the pass mark:** run 2 finds fewer PFM-1 on dry grass at 1 per tile, and at 5 per tile all
+  three are behind the generic model.
+- **It finds little else.** It cannot replace the generic model.
+- It misses 10 or more of the 18 PFM-1 in 3-1 at 0.15. Run 1's detections were viewed: the hits are real,
+  tightly boxed mines; the strongest false alarms are torn paper labels, pale stones and clods.
+- Longer training did help once the fault is out of the way: the final epoch beats the earlier one in
+  all three runs. The limits listed under the first trial still apply.
+
+SHA-256 of the two-layer models, not published: run 1 `a15bc3d22d189beb6910032577a5c6295ca3fa1e1b442de40e5c1351f84d3743`, run 2 `76ffdb355f8e62d148beab71c4cff219b147ca967ea20e21e93b59de56db7c3f`, run 3 `09e7ca43c9a969ab39a323053407a1d95a39f7dc3c5eaae4f7d62464c5215790`.
+
 ## Fine-tuned model (2026-12-25): do not use
 
 > Trained with the loss fault described above, found on 2026-12-26. How much of its failure comes from
