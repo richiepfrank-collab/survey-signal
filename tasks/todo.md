@@ -618,8 +618,11 @@ loss should help early training; whether it changes the final score has not been
 - [x] Search dataset hosts, papers, organisations and ingredients for a self-built set.
 - [x] Check each promising source: licence, camera view, labels, sites, overlap with the DRC images.
 - [x] Record the shortlist in `data/README.md`.
-- [ ] Confirm the licence of the Binghamton flights and open the rubble and snow records.
-- [ ] Score the generic model on the Binghamton tiles (CPU, no GPU cost), as a second real drone test.
+- [x] Check the Binghamton licence: all 24 records are CC BY 4.0, but the March 2020 and April
+      2021 flights in the GitHub copy are not among them.
+- [ ] Get Datasets 8 and 9 (labelled grass and rubble) through a browser (owner; human check).
+- [x] Score the generic model on the Binghamton tiles (CPU, no GPU cost): 113 of 159 PFM-1, or
+      101 at the app's scale; the fine-tuned model finds none (`models/README.md`).
 - [ ] Build a small training set, holding out one real background for choosing checkpoints.
 
 ### Review

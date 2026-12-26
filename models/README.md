@@ -209,6 +209,31 @@ Limits: one soil type and the same items as image 19-1, from another flight and 
 the two images are not independent samples of ordnance. Items were laid out in rows with
 strings and paper labels, which may attract or distract a detector.
 
+### Real drone survey: Binghamton PFM-1 tiles (2026-12-26)
+
+1,015 tiles from six drone flights over lawn, dry grass and sand (source and limits:
+`data/README.md`), after removing 118 blank and 145 repeated tiles: 159 PFM-1 boxes, about 45 px
+long. Same model and matching as above, class-agnostic, confidence 0.15:
+
+| Ground | PFM-1 found, tiles as supplied | PFM-1 found, app scale | Proposals per tile |
+|---|---|---|---|
+| Lawn | 44 of 51 | 43 of 51 | 3.8 |
+| Dry grass | 44 of 57 | 37 of 57 | 5.2 |
+| Sand | 25 of 51 | 21 of 51 | 3.8 |
+| All | **113 of 159** | **101 of 159** | 4.3 |
+
+"App scale" places each tile that holds a mine on a 1024 px canvas, because the supplied tiles (664 to 993 px) are
+magnified more than the app's 1024 px windows. AP50 is 6.7 and precision 3.3% (about 30 proposals
+per real item, casings included); 843 of 850 empty tiles raise a false alarm. Reviewing the best 1,015
+proposals, one per tile on average, finds 61 of the 159.
+
+Reading: the generic model finds far more PFM-1 here than in the DRC images (6 of 28), so its result
+depends heavily on the ground. It is worst on sand, where the mines blend in. The rate may be
+flattering: most of these mines have a white dot beside them. Repeat flights probably show the
+same mines, so 159 boxes are not 159 independent mines.
+
+The fine-tuned model below finds **0 of 159** on the same tiles, even at a 0.01 cut-off.
+
 ## Fine-tuned model (2026-12-25): do not use
 
 **This model is worse than the generic baseline where it matters.** On the two real drone

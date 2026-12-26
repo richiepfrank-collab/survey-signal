@@ -25,7 +25,7 @@ route is a small real core plus objects pasted onto varied drone backgrounds.
 
 | Source | What it adds | Licence | Limits |
 |---|---|---|---|
-| [Binghamton PFM-1 tiles](https://github.com/joelUSD/PFM1-Detection), folder `BinghamtonDataset` | 1,278 tiles cut from six drone flights; about 158 distinct PFM-1 boxes, about 45 px long, on lawn, dry grass and sand | **Unclear.** Authors' 2020 paper: CC BY 4.0 for Datasets 1-7. This copy says MIT and Apache-2.0. The 2020 and 2021 flights are not confirmed | Three backgrounds, probably one locality; a white dot beside most mines; its train/test split mixes dates. Same research group as the DRC images, so the mines themselves may be the same |
+| [Binghamton PFM-1 tiles](https://github.com/joelUSD/PFM1-Detection), folder `BinghamtonDataset` | 1,278 tiles cut from six drone flights; about 158 distinct PFM-1 boxes, about 45 px long, on lawn, dry grass and sand | **Confirmed for the lawn only:** those flights (5 Nov 2019) are in the university's CC BY 4.0 series. The dry grass (16 Mar 2020) and sand (14 Apr 2021) flights are not listed there; this copy says MIT and Apache-2.0 | Three backgrounds, probably one locality; a white dot beside most mines; its train/test split mixes dates. Same research group as the DRC images, so the mines themselves may be the same |
 | [Munich gardens](https://zenodo.org/records/18757882) | Backgrounds: 24 mosaics, five gardens, 3.2-7.9 mm per pixel; masks for soil, stone, grass, litter | CC BY 4.0 | No mines; use the full mosaics and split by garden |
 | [RumexDrone](https://zenodo.org/records/25233056) | Backgrounds: 13,575 images of Swiss grassland, about 1-1.5 mm per pixel | CC BY 4.0 | No mines; little bare soil |
 | [Counting Canola](https://zenodo.org/records/11055599) | Backgrounds: bare soil, stubble, seedlings; 54 image sets | CC BY 4.0 | No mines; flown at 2 m, so shrink it |
@@ -36,8 +36,11 @@ Only with someone's permission or access:
 
 - [Luca207/original_landmines](https://huggingface.co/datasets/Luca207/original_landmines): 131 sharp
   drone frames with 464 boxes. **No licence is stated, so do not use it** unless the uploader grants one.
-- [Binghamton rubble and snow flights](https://orb.binghamton.edu/datasets/): not opened
-  (site blocked during the search); boxes probably have to be drawn.
+- [Binghamton originals](https://orb.binghamton.edu/geology_fac/11): "Scatterable Landmine Detection
+  Project" Datasets 1 to 24, all CC BY 4.0 (record pages read 2026-12-26). Downloads need a
+  person in a browser (human check). Most useful: Datasets 8 and 9 (cropped images and matching box files for
+  three grass and four rubble flights) and 10 to 24 (15 sand flights of 13 May 2020, two without
+  mines). Contents not opened yet.
 - UNDP Ukraine, HALO Trust and UADamage field images, and two Oak Ridge National Laboratory
   collections (2026): described publicly, no download found.
 
