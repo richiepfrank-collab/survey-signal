@@ -312,9 +312,9 @@ def test_item_results_list_what_was_missed_at_the_operating_threshold():
     assert "1/3   D2, D3" in evaluate.format_items(results)
     # At equal review effort the threshold does not matter, only the ranking does.
     assert evaluate.found_by_workload(items, predictions, 0.5, workloads=(1, 2, 3, 4)) == [
-        {"proposals": 1, "confidence": 0.9, "found": 1},
-        {"proposals": 2, "confidence": 0.8, "found": 1},
-        {"proposals": 3, "confidence": 0.1, "found": 2}]
+        {"proposals": 1, "confidence": 0.9, "found": 1, "found_by_item": {"PFM-1": 1}},
+        {"proposals": 2, "confidence": 0.8, "found": 1, "found_by_item": {"PFM-1": 1}},
+        {"proposals": 3, "confidence": 0.1, "found": 2, "found_by_item": {"PFM-1": 2}}]
 
 
 @pytest.mark.parametrize("name, items, pfm1, pfm1_px, longest",
@@ -339,6 +339,26 @@ def test_committed_drc_labels_describe_the_surface_items(name, items, pfm1, pfm1
 def test_evaluate_rejects_mixed_up_sources(bad):
     with pytest.raises(SystemExit):
         evaluate.main(["--model", "m", *bad])
+
+
+def test_mosaic_leaves_no_black_gap_around_frames_smaller_than_the_record(tmp_path):
+    for name, size in (("record", (1032, 1033)), ("filler", (1024, 1024))):
+        Image.new("RGB", size, (150, 150, 150)).save(tmp_path / f"{name}.png")
+    record = Record(tmp_path / "record.png", 1032, 1033, [(0, 500.0, 500.0, 546.0, 530.0)])
+    filler = Record(tmp_path / "filler.png", 1024, 1024)
+    for seed in range(8):
+        image, boxes = yolo_data.small_object_mosaic(record, [record], [filler],
+                                                     random.Random(seed), 1024, (10, 60))
+        assert image.convert("L").getextrema() == (150, 150) and len(boxes) == 1
+
+
+def test_checkpoint_can_be_chosen_on_one_class():
+    import train
+
+    report = {"map50": 0.4, "per_class": {"PFM-1": {"ap50": 0.1}, "Casing": {"ap50": None}}}
+    assert train.selection_score(report, None) == 0.4
+    assert train.selection_score(report, "PFM-1") == 0.1
+    assert train.selection_score(report, "Casing") == 0.0
 
 
 def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
@@ -385,6 +405,10 @@ def test_train_then_evaluate_end_to_end(tmp_path, monkeypatch):
     assert checkpoint["selection"] == [10.0, 60.0]
     with pytest.raises(SystemExit, match="same --small-prob"):
         train.main([*common, "--epochs", "2", "--resume", "--small-prob", "0"])
+    with pytest.raises(SystemExit, match="--select-class as"):
+        train.main([*common, "--epochs", "2", "--resume", "--select-class", "Butterfly"])
+    with pytest.raises(SystemExit, match="must be one of"):
+        train.main([*common, "--epochs", "1", "--select-class", "Teapot"])
 
     resumed = train.main([*common, "--epochs", "2", "--resume"])
     assert [h["epoch"] for h in resumed["history"]] == [1, 2]
