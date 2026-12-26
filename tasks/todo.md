@@ -724,4 +724,13 @@ One short run proves little: earlier ones differed by 9 and 15 PFM-1. Fixed befo
 - Same pass mark, for all three: more PFM-1 than the generic model in 3-1 within 1,000 proposals, and no
   worse on 19-1 and at 0.5, 1, 2 and 5 proposals per tile on dry grass.
 
-- [ ] Run and score seeds 2 and 3
+- [x] Run and score seeds 2 and 3
+- [ ] Owner to decide: add the seed 1 model to the app as a second detector beside the generic one
+- [ ] Confirm on PFM-1 from another source
+
+### Review
+
+- PFM-1 in 3-1 within 1,000 proposals: 16, 12 and 14 of 18 against 2; in 19-1 9, 9 and 9 of 10 against 6.
+- Strictly, only seed 1 meets the pass mark. Seeds 2 and 3 find 42 PFM-1 against 44 at 5 proposals per tile
+  on dry grass, and match or beat the generic model everywhere else in it.
+- Other items in 3-1 stay well below the generic model, so it can only be an addition.

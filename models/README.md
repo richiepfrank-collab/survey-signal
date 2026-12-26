@@ -439,6 +439,55 @@ At equal review effort, generic / run 1 / run 2 / run 3:
 
 SHA-256 of the two-layer models, not published: run 1 `a15bc3d22d189beb6910032577a5c6295ca3fa1e1b442de40e5c1351f84d3743`, run 2 `76ffdb355f8e62d148beab71c4cff219b147ca967ea20e21e93b59de56db7c3f`, run 3 `09e7ca43c9a969ab39a323053407a1d95a39f7dc3c5eaae4f7d62464c5215790`.
 
+### Three short runs with the fault fixed (2026-12-26): the best models so far
+
+600 steps on a CPU, exactly the settings of the second trial, with `score_real_queries_only` in place
+and only the seed changed. All three are shown. At the app's 0.15 cut-off, 1024 px tiles:
+
+| Imagery | | Generic | Seed 1 | Seed 2 | Seed 3 |
+|---|---|---|---|---|---|
+| DRC 3-1 | proposals | 1,326 | 1,271 | 841 | 718 |
+| | PFM-1 of 18 / others of 113 | 2 / 85 | **16** / 53 | **12** / 49 | **14** / 52 |
+| DRC 19-1 | proposals | 508 | 580 | 388 | 386 |
+| | PFM-1 of 10 / others of 21 | 4 / 12 | **9** / 14 | **9** / 12 | **8** / 13 |
+| Dry grass, 354 tiles | proposals per tile | 5.2 | 3.5 | 2.5 | 2.1 |
+| | PFM-1 of 57 | 44 | 46 | 40 | 39 |
+| | empty tiles with a false alarm, of 288 | 283 | 229 | 205 | 193 |
+
+At equal review effort, generic / seed 1 / seed 2 / seed 3:
+
+| Imagery | Proposals reviewed | PFM-1 | Other items |
+|---|---|---|---|
+| DRC 3-1 | best 500 | 0 / 15 / 11 / 14 | 58 / 39 / 42 / 42 |
+| | best 1,000 | 2 / 16 / 12 / 14 | 81 / 49 / 53 / 57 |
+| | best 2,000 | 3 / 16 / 13 / 14 | 99 / 63 / 65 / 74 |
+| DRC 19-1 | best 500 | 4 / 9 / 9 / 8 | 12 / 13 / 13 / 13 |
+| | best 1,000 | 6 / 9 / 9 / 9 | 15 / 19 / 15 / 17 |
+| | best 2,000 | 9 / 10 / 9 / 9 | 16 / 20 / 20 / 19 |
+| Dry grass | 0.5 and 1 per tile | 18, 27 / 30, 38 / 20, 27 / 32, 35 | |
+| | 2 and 5 per tile | 34, 44 / 43, 47 / 36, 42 / 39, 42 | |
+
+AP50, class-agnostic, generic / seeds 1 to 3: 3-1 15.4 / 12.6 / 10.3 / 14.3; 19-1 3.8 / 8.1 / 12.8 / 9.3; dry
+grass 8.2 / 20.3 / 19.5 / 34.6.
+
+- **The PFM-1 gain is steady across seeds** in both DRC images. Together with the generic model at 0.15 it
+  gives 13 to 16 of 18 in 3-1 and 8 or 9 of 10 in 19-1, for 571 to 1,089 and 279 to 415 more proposals. Spending
+  the same effort on the generic model alone gives 3 to 5 and 6.
+- **Seed 1 meets every part of the pass mark; seeds 2 and 3 miss one part:** 42 PFM-1 against 44 on dry grass
+  at 5 proposals per tile. They match or beat the generic model at the other three levels.
+- **It does not replace the generic model.** In 3-1 at 0.15 it finds 49 to 53 of the 113 other items against
+  85; seed 1 misses, for example, both M6A1 rockets, the pressure cooker and all four drill rounds.
+- If one is used, use seed 1: it has the best score on the gravel flight (0.57 against 0.45 and 0.50), the
+  measure reserved for choosing. SHA-256 `1ce750143323f490e8ce2eb968c40e2644f879d2fa4c7847554092ae1c95e071`;
+  not published.
+- Detections of all three were viewed. The hits are real mines; the strongest false alarms are torn paper
+  labels, pale stones, leaves and debris.
+
+Limits: 28 PFM-1 in two DRC images and 57 boxes on one lawn, some of them probably the same mines seen
+twice. The mines come from the research group that supplied the training photos, so they may be the same
+objects, and all have the same white dot. These images have now been used for several comparisons.
+The result needs confirming on PFM-1 from another source.
+
 ## Fine-tuned model (2026-12-25): do not use
 
 > Trained with the loss fault described above, found on 2026-12-26. The fault does not explain its
