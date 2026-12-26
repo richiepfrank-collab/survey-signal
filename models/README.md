@@ -432,7 +432,7 @@ At equal review effort, generic / run 1 / run 2 / run 3:
 - **It still fails the pass mark:** run 2 finds fewer PFM-1 on dry grass at 1 per tile, and at 5 per tile all
   three are behind the generic model.
 - **It finds little else.** It cannot replace the generic model.
-- It misses 10 or more of the 18 PFM-1 in 3-1 at 0.15. Run 1's detections were viewed: the hits are real,
+- It misses 11 to 14 of the 18 PFM-1 in 3-1 at 0.15. Run 1's detections were viewed: the hits are real,
   tightly boxed mines; the strongest false alarms are torn paper labels, pale stones and clods.
 - Longer training did help once the fault is out of the way: the final epoch beats the earlier one in
   all three runs. The limits listed under the first trial still apply.

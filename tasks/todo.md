@@ -700,7 +700,8 @@ Fixed before any DRC or dry-grass result was seen:
   pass needs confirming on imagery not used so far.
 
 - [x] Choose, score, view the detections by eye
-- [ ] Finish the free trial with the fixed training; do the same rescoring for the SULAND_v2 model
+- [x] Finish the free trial with the fixed training (next section)
+- [ ] Do the same rescoring for the SULAND_v2 model
 
 ### Review
 
@@ -709,3 +710,17 @@ Fixed before any DRC or dry-grass result was seen:
 - Fails the pass mark on dry grass in run 2, so nothing is added to the app.
 - The upstream fault was already reported and fixed (transformers 5.18.0), so no report was sent. I had
   told the owner the newest release still had it, after reading only part of the file.
+
+## 2026-12-26 — Short trials with the fixed training (free, CPU)
+
+Trial 3 repeats trial 2 exactly (600 steps, seed 1) with the loss fault fixed. At 0.15 it finds 16 of 18
+PFM-1 in DRC 3-1 (generic: 2), 9 of 10 in 19-1 (4) and 46 of 57 on dry grass (44), for a similar or smaller
+number of proposals, and 53 of 113 other items in 3-1 (85). It meets the pass mark set above.
+
+One short run proves little: earlier ones differed by 9 and 15 PFM-1. Fixed before running them:
+
+- Two more runs with only the seed changed (2 and 3). All three are reported.
+- Same pass mark, for all three: more PFM-1 than the generic model in 3-1 within 1,000 proposals, and no
+  worse on 19-1 and at 0.5, 1, 2 and 5 proposals per tile on dry grass.
+
+- [ ] Run and score seeds 2 and 3
