@@ -2,17 +2,20 @@
 
 GeoTIFF path (optional extra): rasterio affine transform, exact per-pixel CRS.
 
-EXIF path: GPS-tagged nadir JPEGs. The ground footprint is derived from the
-image-centre GPS fix, the height above ground, the lens field of view, and the
-camera heading. Each input is taken from the most trustworthy source present
-and the source is recorded, because a wrong assumption here moves markers:
+EXIF path: GPS-tagged JPEGs looking down. The ground footprint is derived from
+the camera's GPS fix, the height above ground, the lens field of view, and the
+camera's heading and tilt, over flat ground. Each input is taken from the most
+trustworthy source present and the source is recorded, because a wrong
+assumption here moves markers:
 
-* Height above ground: ``MINEMARK_AGL_M`` operator override, then the DJI XMP
-  ``RelativeAltitude`` (height above the take-off point). EXIF ``GPSAltitude``
-  is height above sea level, not above ground; it is used only as a last
-  resort and flags the image's positions as unverified.
+* Height above ground: ``MINEMARK_AGL_M`` operator override, then the XMP
+  ``RelativeAltitude``. That is height above the take-off point, so it is flagged
+  unless the operator states that the ground is level (``MINEMARK_LEVEL_GROUND=1``).
+  EXIF ``GPSAltitude`` is height above sea level; it is a last resort and flagged.
 * Heading: XMP gimbal/flight yaw, then EXIF ``GPSImgDirection``. Without one
   the image is assumed north-up and flagged.
+* Tilt: XMP gimbal pitch. Without it the camera is assumed to point straight
+  down and flagged. Large tilts are allowed for, but flagged.
 * Field of view: EXIF 35 mm-equivalent focal length, else focal length with an
   assumed sensor width (flagged).
 
@@ -38,10 +41,12 @@ DEFAULT_FOCAL_MM = 8.8
 DEFAULT_ALTITUDE_M = 60.0
 
 NADIR_PITCH_TOLERANCE_DEG = 10.0
+ROLL_TOLERANCE_DEG = 3.0
+MAX_VIEW_ANGLE_DEG = 80.0  # from straight down; further out the ground point is meaningless
 _XMP_SCAN_BYTES = 1 << 20
 
 QUALITY_GEOREFERENCED = "georeferenced"  # GeoTIFF affine transform
-QUALITY_APPROXIMATE = "approximate"      # EXIF footprint, every input measured
+QUALITY_APPROXIMATE = "approximate"      # EXIF footprint, every input measured or confirmed
 QUALITY_UNVERIFIED = "unverified"        # EXIF footprint, at least one input assumed
 
 
@@ -52,8 +57,9 @@ class ImageGeo:
     altitude_m: float  # height above ground used for the footprint
     width_px: int
     height_px: int
-    gsd_m: float  # ground sample distance, meters/pixel
+    gsd_m: float  # ground sample distance, meters/pixel, for a camera pointing straight down
     yaw_deg: float = 0.0  # compass heading of the image's top edge, clockwise from north
+    pitch_deg: float = -90.0  # -90 is straight down; above that the view leans towards yaw_deg
     altitude_source: str = "unspecified"
     yaw_source: str = "unspecified"
     gsd_source: str = "unspecified"
@@ -64,17 +70,39 @@ class ImageGeo:
     def quality(self) -> str:
         return QUALITY_UNVERIFIED if self.warnings else QUALITY_APPROXIMATE
 
-    def size_m(self, width_px: float, height_px: float) -> float | None:
-        """Longer side of a box on the ground, or None when the scale was assumed."""
-        return max(width_px, height_px) * self.gsd_m if self.scale_measured else None
+    def _ground_offset_m(self, px: float, py: float) -> tuple[float, float] | None:
+        """(right, forward) metres from below the camera to a pixel's point on flat ground.
 
-    def pixel_to_lonlat(self, px: float, py: float) -> tuple[float, float]:
-        """Offset from image centre in pixels -> WGS84 lon/lat (nadir assumption)."""
-        right_m = (px - self.width_px / 2) * self.gsd_m
-        up_m = -(py - self.height_px / 2) * self.gsd_m  # image y grows downward
+        None when the pixel looks at or near the horizon, where there is no usable point.
+        """
+        right = (px - self.width_px / 2) * self.gsd_m
+        up = -(py - self.height_px / 2) * self.gsd_m  # image y grows downward
+        tilt = math.radians(self.pitch_deg + 90)
+        ahead = up * math.cos(tilt) + self.altitude_m * math.sin(tilt)
+        down = self.altitude_m * math.cos(tilt) - up * math.sin(tilt)
+        if math.degrees(math.atan2(math.hypot(right, ahead), down)) > MAX_VIEW_ANGLE_DEG:
+            return None
+        return right * self.altitude_m / down, ahead * self.altitude_m / down
+
+    def size_m(self, x1: float, y1: float, x2: float, y2: float) -> float | None:
+        """Longer side of a box on the ground, or None when the scale was assumed."""
+        if not self.scale_measured:
+            return None
+        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+        ends = [self._ground_offset_m(*p) for p in ((x1, cy), (x2, cy), (cx, y1), (cx, y2))]
+        if None in ends:
+            return None
+        return max(math.dist(ends[0], ends[1]), math.dist(ends[2], ends[3]))
+
+    def pixel_to_lonlat(self, px: float, py: float) -> tuple[float, float] | None:
+        """Pixel -> WGS84 lon/lat on flat ground; None when it looks near the horizon."""
+        offset = self._ground_offset_m(px, py)
+        if offset is None:
+            return None
+        right_m, ahead_m = offset
         yaw = math.radians(self.yaw_deg)
-        east_m = right_m * math.cos(yaw) + up_m * math.sin(yaw)
-        north_m = -right_m * math.sin(yaw) + up_m * math.cos(yaw)
+        east_m = right_m * math.cos(yaw) + ahead_m * math.sin(yaw)
+        north_m = -right_m * math.sin(yaw) + ahead_m * math.cos(yaw)
         dlat = north_m / EARTH_RADIUS_M * (180 / math.pi)
         dlon = east_m / (EARTH_RADIUS_M * math.cos(math.radians(self.lat))) * (180 / math.pi)
         return self.lon + dlon, self.lat + dlat
@@ -84,6 +112,7 @@ class ImageGeo:
             "method": "exif_footprint", "quality": self.quality,
             "altitude_agl_m": round(self.altitude_m, 2), "altitude_source": self.altitude_source,
             "yaw_deg": round(self.yaw_deg, 2), "yaw_source": self.yaw_source,
+            "pitch_deg": round(self.pitch_deg, 2),
             "gsd_m": self.gsd_m, "gsd_source": self.gsd_source,
             "scale_measured": self.scale_measured,
             "warnings": list(self.warnings),
@@ -118,11 +147,11 @@ class GeoTiffGeo:
     def scale_measured(self) -> bool:
         return self.gsd_m is not None
 
-    def size_m(self, width_px: float, height_px: float) -> float | None:
+    def size_m(self, x1: float, y1: float, x2: float, y2: float) -> float | None:
         """Longer side of a box on the ground, or None when the file gives no usable scale."""
         if not self.scale_measured:
             return None
-        return max(width_px * self.gsd_m, height_px * self.gsd_y_m)
+        return max((x2 - x1) * self.gsd_m, (y2 - y1) * self.gsd_y_m)
 
     def describe(self) -> dict:
         return {"method": "geotiff_transform", "quality": self.quality, "gsd_m": self.gsd_m,
@@ -130,9 +159,14 @@ class GeoTiffGeo:
                 "warnings": list(self.warnings)}
 
 
-def footprint_bounds(geo: ImageGeo | GeoTiffGeo) -> list[list[float]]:
-    """[[south, west], [north, east]] box enclosing the image's four corners."""
+def footprint_bounds(geo: ImageGeo | GeoTiffGeo) -> list[list[float]] | None:
+    """[[south, west], [north, east]] box enclosing the image's four corners.
+
+    None when a corner looks near the horizon, so the photo has no usable outline.
+    """
     corners = [geo.pixel_to_lonlat(x, y) for x in (0, geo.width_px) for y in (0, geo.height_px)]
+    if None in corners:
+        return None
     lons, lats = [c[0] for c in corners], [c[1] for c in corners]
     return [[min(lats), min(lons)], [max(lats), max(lons)]]
 
@@ -149,13 +183,17 @@ def _rational(value) -> float | None:
 
 
 def _read_xmp_numbers(image_path: str) -> dict[str, float]:
-    """Pull the DJI flight-geometry values out of a JPEG's XMP packet, if any."""
+    """Pull the flight-geometry values out of a JPEG's XMP packet, if any.
+
+    DJI writes them as ``drone-dji:...``; Autel writes the same names as ``drone:...``.
+    """
     with open(image_path, "rb") as handle:
         head = handle.read(_XMP_SCAN_BYTES)
     found: dict[str, float] = {}
-    for key in ("RelativeAltitude", "GimbalYawDegree", "GimbalPitchDegree", "FlightYawDegree"):
+    for key in ("RelativeAltitude", "GimbalYawDegree", "GimbalPitchDegree", "GimbalRollDegree",
+                "FlightYawDegree"):
         # Values appear as attributes (key="+12.3") or as elements (<key>+12.3</key>).
-        pattern = rb"drone-dji:" + key.encode() + rb"\s*(?:=\s*\"|>)\s*([+-]?\d+(?:\.\d+)?)"
+        pattern = rb"\bdrone(?:-dji)?:" + key.encode() + rb"\s*(?:=\s*\"|>)\s*([+-]?\d+(?:\.\d+)?)"
         match = re.search(pattern, head)
         if match:
             found[key] = float(match.group(1))
@@ -173,6 +211,14 @@ def _operator_agl_override() -> float | None:
     if value <= 0:
         raise RuntimeError("MINEMARK_AGL_M must be greater than zero")
     return value
+
+
+def _operator_level_ground() -> bool:
+    """Whether the operator states that the ground is level with the take-off point."""
+    raw = os.environ.get("MINEMARK_LEVEL_GROUND", "")
+    if raw not in ("", "0", "1"):
+        raise RuntimeError(f"MINEMARK_LEVEL_GROUND must be 1 or 0, got {raw!r}")
+    return raw == "1"
 
 
 # Ground size of one pixel, in metres, that aerial imagery can have. Outside this the
@@ -255,6 +301,15 @@ def extract_geo(image_path: str) -> ImageGeo | GeoTiffGeo | None:
         alt, alt_source = override, "operator_override"
     elif xmp.get("RelativeAltitude", 0) > 0:
         alt, alt_source = xmp["RelativeAltitude"], "xmp_relative_altitude"
+        if _operator_level_ground():
+            alt_source = "xmp_relative_altitude_level_ground_confirmed"
+        else:
+            warnings.append(
+                "Height is measured from the take-off point, not from the ground in the photo. "
+                "If the ground is higher or lower there, positions and sizes are wrong. Set "
+                "MINEMARK_AGL_M to the height above ground, or MINEMARK_LEVEL_GROUND=1 if the "
+                "whole area is level with the take-off point."
+            )
     elif gps_alt is not None and gps_alt > 0:
         alt, alt_source = gps_alt, "exif_gps_altitude_above_sea_level"
         warnings.append(
@@ -284,13 +339,31 @@ def extract_geo(image_path: str) -> ImageGeo | GeoTiffGeo | None:
             "rotated about the image centre."
         )
 
-    pitch = xmp.get("GimbalPitchDegree")
-    nadir = pitch is not None and abs(pitch + 90) <= NADIR_PITCH_TOLERANCE_DEG
-    if pitch is not None and not nadir:
+    # --- tilt ----------------------------------------------------------------
+    pitch, roll = xmp.get("GimbalPitchDegree"), xmp.get("GimbalRollDegree", 0.0)
+    if yaw_source == "xmp_gimbal_yaw":
+        if abs(roll) >= 180 - ROLL_TOLERANCE_DEG:
+            # Mapping flights can report the gimbal as rolled half a turn, with its yaw reversed.
+            # The same direction without the roll: the image's top edge faces the other way.
+            yaw = (yaw + 360) % 360 - 180
+            pitch = None if pitch is None else -180 - pitch
+        elif abs(roll) > ROLL_TOLERANCE_DEG:
+            warnings.append(
+                f"Camera was rolled sideways ({roll:.0f}°), which is not allowed for: markers may "
+                "be rotated about the image centre."
+            )
+    tilt = None if pitch is None else abs(pitch + 90)
+    if tilt is None:
         warnings.append(
-            f"Camera was not pointing straight down (gimbal pitch {pitch:.0f}°): the nadir "
-            "footprint model does not hold for this image."
+            "Camera tilt is unknown: it is assumed to point straight down, so markers may be "
+            "shifted."
         )
+    elif tilt > NADIR_PITCH_TOLERANCE_DEG:
+        warnings.append(
+            f"Camera was not pointing straight down (tilted {tilt:.0f}°): positions allow for the "
+            "tilt, but errors in height or slope move them much further."
+        )
+    nadir = tilt is not None and tilt <= NADIR_PITCH_TOLERANCE_DEG
 
     # --- ground sample distance ----------------------------------------------
     exif_ifd = exif.get("Exif") or {}
@@ -310,7 +383,7 @@ def extract_geo(image_path: str) -> ImageGeo | GeoTiffGeo | None:
         )
 
     return ImageGeo(lat=lat, lon=lon, altitude_m=alt, width_px=w, height_px=h, gsd_m=gsd,
-                    yaw_deg=yaw, altitude_source=alt_source, yaw_source=yaw_source,
+                    yaw_deg=yaw, pitch_deg=-90.0 if pitch is None else pitch, altitude_source=alt_source, yaw_source=yaw_source,
                     gsd_source=gsd_source, warnings=warnings,
                     scale_measured=bool(focal_35) and nadir and alt_source in (
-                        "operator_override", "xmp_relative_altitude"))
+                        "operator_override", "xmp_relative_altitude_level_ground_confirmed"))

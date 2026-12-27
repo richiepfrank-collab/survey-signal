@@ -196,8 +196,8 @@ and are not features in the GeoJSON or KML exports. Locate them from their sourc
 </table>
 <h2>Imagery and georeferencing</h2>
 <p>Position quality: <em>georeferenced</em> = GeoTIFF transform; <em>approximate</em> = camera
-footprint from measured flight data (metres-level); <em>unverified</em> = one or more footprint
-inputs were assumed, or a GeoTIFF's coordinates do not fit its coordinate system, as listed below. Verify unverified positions against the source image.</p>
+footprint from flight data that was measured or confirmed by the operator (metres-level); <em>unverified</em> = one or more footprint
+inputs were assumed, the camera was well off straight down, or a GeoTIFF's coordinates do not fit its coordinate system, as listed below. Verify unverified positions against the source image.</p>
 <table><tr><th>Image</th><th>SHA-256</th><th>Detectors run</th><th>Position quality</th><th>Georeferencing notes</th></tr>
 {% for i in images %}<tr><td>{{ i.file }}</td><td><code>{{ i.sha256[:16] }}…</code></td>
 <td>main <code>{{ (i.model_sha256 or "not recorded")[:12] }}</code>
@@ -206,7 +206,8 @@ inputs were assumed, or a GeoTIFF's coordinates do not fit its coordinate system
 <td>{{ i.geo.quality if i.geo else "no position" }}</td>
 <td>{% if i.geo %}{% for w in i.geo.warnings %}⚠ {{ w }}<br>{% endfor %}
 {% if i.geo.method == "exif_footprint" %}height {{ i.geo.altitude_agl_m }} m ({{ i.geo.altitude_source }});
-heading {{ i.geo.yaw_deg }}° ({{ i.geo.yaw_source }}); scale from {{ i.geo.gsd_source }}{% else %}GeoTIFF affine transform{% endif %}
+heading {{ i.geo.yaw_deg }}° ({{ i.geo.yaw_source }});
+{%- if i.geo.pitch_deg is defined %} camera pitch {{ i.geo.pitch_deg }}° (-90 is straight down);{% endif %} scale from {{ i.geo.gsd_source }}{% else %}GeoTIFF affine transform{% endif %}
 {% else %}No GPS or CRS: detections from this image are not exported.{% endif %}</td></tr>{% endfor %}
 </table></body></html>""", autoescape=True)
 

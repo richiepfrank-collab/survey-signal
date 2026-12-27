@@ -142,9 +142,9 @@ def _process(store: Store, job: dict) -> None:
     for d in detector.detect_image(str(path), progress=progress):
         d.id = uuid.uuid4().hex[:8]
         if geo:
-            d.lon, d.lat = geo.pixel_to_lonlat(d.cx, d.cy)
+            d.lon, d.lat = geo.pixel_to_lonlat(d.cx, d.cy) or (None, None)
             # Longer side on the ground; None when the scale rests on an assumption.
-            d.extra["size_m"] = geo.size_m(d.x2 - d.x1, d.y2 - d.y1)
+            d.extra["size_m"] = geo.size_m(d.x1, d.y1, d.x2, d.y2)
         rows.append({**asdict(d), "image": job["file"], "image_id": job["id"],
                      "position_quality": geo.quality if geo else None})
     model, second = detector.model_identity(), detector.second_model_identity() or {}

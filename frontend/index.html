@@ -318,7 +318,7 @@ function select(i, pan = true) {
   document.getElementById('meta').textContent =
     `${d.label} · conf ${d.conf.toFixed(2)} · ${d.status} · ` +
     (sizeOf(d) !== null ? `about ${(100 * sizeOf(d)).toFixed(0)} cm · ` : 'size unknown · ') + d.image +
-    (d.lat != null ? ` · ${d.lat.toFixed(6)}, ${d.lon.toFixed(6)} (${d.position_quality || 'unknown'} position)` : ' · no GPS') +
+    (d.lat != null ? ` · ${d.lat.toFixed(6)}, ${d.lon.toFixed(6)} (${d.position_quality || 'unknown'} position)` : ' · no map position') +
     (d.reviewed_by ? ` · last reviewed by ${d.reviewed_by}` : '');
   const image = images[d.image_id] || {}, geo = image.geo;
   document.getElementById('foundby').textContent = image.second_model
