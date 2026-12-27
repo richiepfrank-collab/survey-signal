@@ -1,4 +1,4 @@
-# v0.1.1 (draft, not published)
+# Survey Signal v0.1.1
 
 Marker positions from single drone photos are much better, and are flagged when they rest on a guess. In v0.1.0 they could
 be tens of metres off, sometimes with no warning. They are still only good to metres: see the table.
