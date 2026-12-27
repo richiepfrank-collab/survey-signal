@@ -1022,3 +1022,22 @@ Goal: fewer false alarms on dry ground without losing PFM-1. Rules set before an
 - Old seed 3 held up on the 11 surveys it was not trained on (8 of 11, 6 needed), but so did seed 1 (6 of 11). Seed 1 at a cut-off of
   0.17 to 0.20 gives the same trade, so there is no reason to switch.
 - Not done: longer runs, other mixes, or a checkpoint score that counts false alarms.
+
+## 2026-12-27 — Test on ROCX 2025: PFM-1 from another source, seen from a drone
+
+The user found the [landmine story](https://storymaps.arcgis.com/collections/90b818e2ac2f4844bf1714142d446257?item=10). It offers an RGB
+mosaic of the mine field (DJI Mavic, 10 September 2025, 4.34 mm per pixel) and GPS points for all 110 printed PFM-1 (50 green, 60
+brown), some under plants. A PFM-1 is about 28 px long. No licence is stated: test only, no training, nothing redistributed.
+Looked at before these rules: crops round the points of regions 2 and 4, to check that points and picture agree (they do, to about
+10 cm). No detector had run.
+
+- [ ] **Run:** generic model and seed 1 on the whole mosaic with the app's own code, 1024 px tiles, 0.15 cut-off, 4 to 80 cm filter.
+      Only candidates inside the marked field (corner points R0 to R5) count.
+- [ ] **Found, main measure:** centre of a candidate within 15 cm of the recorded point, after one common shift for the whole field, taken
+      from the drawn boxes and not from detections. Luck is measured by moving all points at random and is reported beside it.
+- [ ] **Found, second measure:** overlap of at least 0.5 with a box drawn by two annotators who see no detections, only for
+      mines they can see. This also says how many of the 110 are visible at all.
+- [ ] **Pass for seed 1:** generic plus seed 1 finds at least 10 more of the 110 PFM-1 than the generic model alone with the same number of
+      candidates in the field.
+- [ ] Also shown, whatever the outcome: colour, cover, region, the five other munitions, the eleven pieces of litter, seeds 2 and 3,
+      the three dry-ground runs, and the strongest false alarms viewed. Seed 1 is judged; no model is chosen on this field.
