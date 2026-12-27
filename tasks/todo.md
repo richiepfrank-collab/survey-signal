@@ -803,7 +803,7 @@ One short run proves little: earlier ones differed by 9 and 15 PFM-1. Fixed befo
 
 ## 2026-12-26 — Test the second detector on MineInsight (Royal Military Academy, Belgium)
 
-- [ ] Track 1 and 2, sequence 1, RGB, from a ground robot: 15 PFM-1 that look like inert originals, dark, mostly hidden by
+- [x] Track 1 and 2, sequence 1, RGB, from a ground robot: 15 PFM-1 that look like inert originals, dark, mostly hidden by
       autumn leaves, seen at a slant. CC BY-NC-SA 4.0: test only, images stay out of the repository.
       **Fixed before any detector ran (2026-12-26), after viewing the pictures and labels:**
       - Every 30th frame, original size, app tiles. PFM-1 count when the box is at least 20 px and clear of the edge.
@@ -813,3 +813,11 @@ One short run proves little: earlier ones differed by 9 and 15 PFM-1. Fixed befo
       - Ranges are resampled over mines, since frames repeat them. Also reported: both detectors together at 0.15 against
         the generic model at the same effort, and the other items (bottles, cans, other mines).
       - Not a survey: a leaf-covered forest floor near the ground. Low scores for both are expected.
+- [ ] Luca207/original_landmines: the user asked the owner on 2026-12-26 for permission to test and train; checked daily.
+      If granted, test on all 131 photos before any training.
+
+**Review (2026-12-26):** seed 1 fails: 0 / 0, 0 / 0, 0 / 0 and 0 / 1 views at 1, 2, 5 and 10 per frame. The generic model is
+no better, so this scene is beyond both rather than a comparison between them.
+- **Checks:** proposals and labels were viewed together; a looser match and leaving out tile-sized boxes do not change
+  the conclusion; the final frames were measured before the run (median 39 px).
+- **Consequence:** the second detector stays experimental and off. Hidden mines among leaves are a stated limit.
