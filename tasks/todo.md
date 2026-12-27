@@ -955,7 +955,9 @@ The user asked for it because cloud sessions may not create releases.
 - [x] `.github/workflows/release.yml`: started by hand from main only, runs the full tests, then publishes. Refuses when the
       notes are missing, still marked as a draft, or lack the safety statement, and when the version already has a tag.
 - [x] `scripts/release_notes.py` prepares the notes (GitHub shows every line break, so wrapped lines are joined), with tests.
-- [ ] First real run: the button only appears once this is on main, so publishing itself is untested until then.
+- [x] First real run: the user published v0.1.1 with it on 2026-12-27, 11:20 AM CST. Tag on `ca888f4`, notes identical to the
+      approved text, and the published source starts as 0.1.1 when installed the documented way (`pip install -e .`). Found then: a plain
+      `pip install .` leaves out `frontend/` and cannot start, in v0.1.0 as well.
 
 **Review (2026-12-27).** actionlint and all 173 tests pass. The workflow's shell steps were run against a stand-in for GitHub: they
 publish once, and stop when the tag exists, when the lookup fails, and when GitHub refuses. That run found that a refused
