@@ -168,6 +168,23 @@ def test_build_keeps_validation_apart_and_refuses_final_tests(tmp_path):
     shade = {r.image.parent.name: np.median(np.asarray(Image.open(r.image))) for r in train}
     assert shade["pasted"] == shade["empty"] == 90
 
+    dry = tmp_path / "dry"
+    dry.mkdir()
+    (munich / "Stadtacker.tif").rename(dry / "59_1_2.tif")  # shade 90, now as dry ground
+    with rasterio.open(munich / "Stadtacker.tif", "w", driver="GTiff", width=1300, height=1200,
+                       count=3, dtype="uint8", crs="EPSG:25832",
+                       transform=from_origin(690000, 5335000, 0.005, 0.005)) as other:
+        other.write(np.full((3, 1200, 1300), 40, "uint8"))
+    both = {"munich": munich, "dry": dry}
+    mixed = tmp_path / "mixed"
+    counts = bds.build(photos, labels, both, mixed, pasted=2, empty=24, val_empty=1)["counts"]
+    assert counts["train_empty"] == 24
+    shades = [np.median(np.asarray(Image.open(p))) for p in (mixed / "train/images/empty").iterdir()]
+    assert 6 <= sum(s == 90 for s in shades) <= 18 and set(shades) == {40, 90}
+    (dry / "59_1_2.tif").rename(dry / "862_1_2.tif")
+    with pytest.raises(ValueError, match="count false alarms"):
+        bds.build(photos, labels, both, tmp_path / "refused")
+
     with pytest.raises(ValueError, match="not empty"):
         bds.build(photos, labels, {"munich": munich}, out)
     with pytest.raises(ValueError, match="final-test"):
