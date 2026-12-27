@@ -2,6 +2,11 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-26 — After choosing a test subset, measure it again before running.** I planned a test
+  with mines of about 43 px, the median of all photos, then kept only the photos looking down. Those were
+  taken closer, most mines were over 65 px, and the result reversed once the size was right. Rule: check
+  that the final subset has the property the plan relies on (size, ground, count) before scoring it.
+
 - **2026-12-26 — Run the tests with the command CI uses.** All tests passed here with
   `python -m pytest`, then one failed on GitHub, which runs plain `pytest`: only the first puts the
   project folder on the import path. Rule: before pushing, run `pytest -q`, as `AGENTS.md` says.
