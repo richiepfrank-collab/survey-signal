@@ -546,6 +546,30 @@ at least four mines; ten SULAND_v2 videos); the thesis set may come from the col
 may not be two separate sources; the size table was not planned. A drone survey with PFM-1 from another source is still
 needed.
 
+### Dark PFM-1 among autumn leaves, MineInsight (2026-12-26): neither detector works
+
+[MineInsight](https://github.com/mariomlz99/MineInsight) (Royal Military Academy, Belgium, CC BY-NC-SA 4.0), tracks 1 and
+2, sequence 1, colour camera on a ground robot, original size. 14 dark PFM-1 that look like inert originals, mostly part
+hidden, seen at a slant; 237 frames, 115 views of a mine, median 39 px. Rules were written before either run.
+
+| Proposals per frame | Views found, generic / seed 1 | Mines ever found | Other items (261 views) |
+|---|---|---|---|
+| 1 | 0 / 0 | 0 / 0 | **9** / 5 |
+| 2 | 0 / 0 | 0 / 0 | **16** / 9 |
+| 5 | 0 / 0 | 0 / 0 | **28** / 15 |
+| 10 | 0 / 1 | 0 / 1 | **39** / 27 |
+
+- **Seed 1 fails the preset rule, and so does the generic model as a tool for this scene.** At 0.15 the generic model finds 3
+  of 115 views, seed 1 finds 2, and both together 5, the same as the generic model alone at equal effort. That
+  takes about 20, 32 and 50 candidates per frame.
+- **Not a fault in the test:** the boxes were viewed on the pictures, and both detectors find some bottles and cans.
+  A looser match (IoU 0.3) changes little. Even among all proposals down to 0.02, 99 and 93 of the 115 views are missed.
+- Seed 1's top proposals are mostly pale leaves; many of the generic model's are boxes the size of a tile. Leaving out boxes
+  over 150 px, decided after seeing this, gives 0 / 0, 0 / 0, 1 / 0 and 3 / 1 views.
+- **So being small in the picture is not enough for seed 1 to help.** Dark mines part hidden by leaves are missed.
+
+Limits: a slanted view from near the ground, one forest and one day, and only 14 mines.
+
 ## Fine-tuned model (2026-12-25): do not use
 
 > Trained with the loss fault described above, found on 2026-12-26. The fault does not explain its
