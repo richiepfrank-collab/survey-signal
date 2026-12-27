@@ -829,7 +829,7 @@ no better, so this scene is beyond both rather than a comparison between them.
 - [x] Fix the position faults below; measure accuracy on the orchard.
 - [x] Measure accuracy on EuroSDR (59 points, targets must be clicked).
 - [x] Count false alarms on dry ground (GeoNadir, Kalahari) for both detectors (2026-12-27, below).
-- [ ] Ask whether the ROCX 2025 data is out and includes colour drone photos.
+- [ ] Ask whether the ROCX 2025 data is out and includes colour drone photos. Enquiry drafted on 2026-12-27; the user sends it.
 
 **Review (2026-12-26):** results are in `data/README.md`. No new PFM-1 survey, but the first real test of map positions:
 - DJI photos are read without warnings, with plausible height, heading and scale (EuroSDR, pistachio orchard).
