@@ -861,7 +861,7 @@ no better, so this scene is beyond both rather than a comparison between them.
   above ground or confirms level ground. That is deliberate.
 - **Known and left:** photos saved in a narrower format than the sensor (16:9 on a Phantom 4 Pro) get a scale about 5% too large.
 
-## 2026-12-26 — Accuracy on the EuroSDR quarry, and v0.1.1 release notes
+## 2026-12-27 — Accuracy on the EuroSDR quarry, and v0.1.1 release notes
 
 Rules set before any result was seen. The position code stays as it is in `a62ae4a` for the whole measurement.
 
