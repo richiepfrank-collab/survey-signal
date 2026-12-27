@@ -865,12 +865,42 @@ no better, so this scene is beyond both rather than a comparison between them.
 
 Rules set before any result was seen. The position code stays as it is in `a62ae4a` for the whole measurement.
 
-- [ ] Photos: Phantom 4 RTK flights with and without RTK, and the P1 flight whose gimbal reports a 180 degree roll. All
+- [x] Photos: Phantom 4 RTK flights with and without RTK, and the P1 flight whose gimbal reports a 180 degree roll. All
       three are independent of the photos used while fixing. Keep every target seen in every photo read, not a selection.
-- [ ] Find the yellow target discs in crops without using the app's own prediction, and check names against the cards.
-- [ ] Report horizontal error (median, 90th percentile, worst) per flight for: v0.1.0, today's code with level ground
+- [x] Find the target discs in crops without using the app's own prediction, and check names against the cards.
+- [x] Report horizontal error (median, 90th percentile, worst) per flight for: v0.1.0, today's code with level ground
       confirmed (which is false at this site), and today's code with the true height above each target. The last one separates the
       effect of slope from everything else.
-- [ ] Report the scale error, because it drives the 4 to 80 cm filter, and whether each photo is flagged by default.
-- [ ] Count targets that could not be found. Independent review of the measurement before publishing numbers.
-- [ ] Draft v0.1.1 release notes and version bump for the user to review. Nothing is published without them.
+- [x] Report the scale error, because it drives the 4 to 80 cm filter, and whether each photo is flagged by default.
+- [x] Count targets that could not be found. Independent review of the measurement before publishing numbers.
+- [x] Draft v0.1.1 release notes and version bump for the user to review. Nothing is published without them.
+- [ ] Correct lens distortion with the calibration stored in each photo (`DewarpData`). Waiting for the user's decision.
+
+**Review (2026-12-27).** Median error in metres. "Level" is today's code with level ground confirmed, "true" uses the real
+height above each target. The false picks two independent checkers found are taken out.
+
+| Photos | Views / targets | v0.1.0 | Level | True | True + lens calibration |
+|---|---|---|---|---|---|
+| P4 RTK, straight down | 1,597 / 58 | 6.8 | 6.8 (max 37.0) | 2.6 (p90 8.2, max 18.2) | 1.5 (p90 2.4, max 4.8) |
+| P4 RTK, tilted 20 degrees | 254 | 27.5 | 7.3 | 2.3 | |
+| P4 RTK, tilted 45 degrees | 45 / 17, the nearest 8% | 53.3 | 6.4 | 1.8 | |
+| P1, roll 180 | 27 / 7 | 33.5 | 2.3 | 2.2 | |
+| P1, roll 0 | 18 / 6 | 2.1 | 2.1 | 2.6 | |
+| P4, ordinary GPS, straight down | 1,486 / 58 | 5.6 | 5.7 (max 34.2) | 2.4 (p90 6.1, max 18.7) | 2.7 (p90 5.0, max 14.5) |
+
+- **The roll and tilt fixes hold on photos not used to make them.** The P1 rows rest on 7 targets: a check that the half
+  turn is read correctly, not a precise figure.
+- **Tilted rows flatter the app**: small, far discs were missed. Over all targets in view the checkers estimate about 10
+  (level) and 3 (true) at 20 degrees, and 25 to 29 and 7 to 11 at 45 degrees. Tilted photos stay unverified either way.
+- **Slopes:** the ground was 0.92 to 1.43 times as far below the camera as the app assumed. By default all photos are
+  unverified with unknown size; confirming level ground wrongly removes that warning while errors reach 37 m.
+- **New fault, lens distortion:** with the true height, the error grows from 0.7 m near the centre to 10.8 at 60 to 70 m and
+  15 beyond. The camera's own calibration cuts these to 2.3 and 3.0. A bend fitted from the targets alone agrees with
+  it (k1 -0.278 against -0.268). Discs near corners measure 16 to 22% too small. The Mavic 3E stores a calibration too, also
+  marked uncorrected; it implies about 7 m at the corners from 55 m up (calculated, not measured).
+- **With ordinary GPS** the calibration helps only from about 40 m out (9.0 to 4.2 at 60 to 70 m) and is
+  slightly worse in the middle, where GPS drift dominates. These picks were not checked by eye.
+- **Limits:** one site, one flight for each row, 58 targets seen many times. Resampling whole targets gives 5.6 to 8.0
+  for the 6.8. GF8 is left out: the sheet lacks its coordinates.
+- **Mistakes caught in the measuring:** crops that cut off photo corners (first medians 5 instead of 6.8), name cards and
+  stones taken for discs, and neighbouring targets mixed up.

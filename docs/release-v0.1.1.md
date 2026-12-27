@@ -1,7 +1,9 @@
 # v0.1.1 (draft, not published)
 
-Marker positions from drone photos are now right on the cameras tested. In v0.1.0 they could be badly wrong, sometimes
-with no warning. **If you used v0.1.0 with single photos, process those photos again.** GeoTIFF maps were not affected.
+Marker positions from single drone photos are much better, and are flagged when they rest on a guess. In v0.1.0 they could
+be tens of metres off, sometimes with no warning. They are still only good to metres: see the table.
+
+**If you used v0.1.0 with single photos, process those photos again.** GeoTIFF maps were not affected.
 
 **Survey-assist only.** Survey Signal flags possible surface objects for a person to review. It never declares land safe,
 and a missing marker means nothing.
@@ -10,7 +12,7 @@ and a missing marker means nothing.
 
 - **Mirrored markers.** Some mapping flights report the camera as rolled by 180°. Markers landed on the opposite side of
   the photo, with no warning.
-- **Tilted cameras.** A camera up to 10° off straight down was treated as level, with no warning. Markers and the photo
+- **Tilted cameras.** A camera up to 10° off straight down was treated as pointing straight down, with no warning. Markers and the photo
   drawn on the map now allow for the tilt.
 - **Autel photos.** Their height and direction are now read. Before, positions were flagged but far off.
 - **Height above take-off** is no longer trusted as height above the ground.
@@ -19,7 +21,20 @@ and a missing marker means nothing.
 
 ## Accuracy on surveyed points
 
-ACCURACY_TABLE
+Typical (median) distance between a marker and its surveyed target:
+
+| Photos | v0.1.0 | v0.1.1 | v0.1.1 with the exact height of each target |
+| --- | --- | --- | --- |
+| Zenmuse P1, camera reported as rolled 180° (27 views of 7 targets) | 33.5 m | 2.3 m | 2.2 m |
+| Phantom 4 RTK, tilted 20° (254 views, mostly nearer targets) | 27.5 m | 7.3 m | 2.3 m |
+| Phantom 4 RTK, straight down (1,597 views of 58 targets) | 6.8 m | 6.8 m, worst 37 m | 2.6 m, worst 18 m |
+| Phantom 4, ordinary GPS, straight down (1,486 views of 58 targets) | 5.6 m | 5.7 m, worst 34 m | 2.4 m, worst 19 m |
+
+- The site is an old quarry with 28 m of height difference, and level ground was confirmed although it is not level. That is
+  the main cause of the 6.8 m. Without that setting, every one of these photos is marked *unverified*.
+- On nearly level ground, Autel photos were 0.7 m off (35 targets) and DJI photos with ordinary GPS about 3 m (10 views).
+  The Autel photos were used while making the fix.
+- In photos tilted by 45°, far targets are typically 25 m off or more on this ground. Such photos always stay *unverified*.
 
 ## New
 
@@ -27,7 +42,6 @@ ACCURACY_TABLE
   what it hides. Candidates of unknown size stay visible.
 - **Optional second detector** (`MINEMARK_SECOND_MODEL`, off by default, experimental). Its weights are not included.
   Exports say what each detector found and on which photos each one ran.
-- Candidates without a map position are listed in every export.
 
 ## What you need to do
 
@@ -41,4 +55,7 @@ ACCURACY_TABLE
 - The detector is still a generic one, not trained on mines. In one real 12 m drone survey image it found 87 of 131 items
   but only 2 of 18 PFM-1 "butterfly" mines (`models/README.md`).
 - One height is used for the whole photo, so slopes shift markers and change sizes.
+- **Lens distortion is not corrected**, and there is no warning. On the Phantom 4 RTK it moves markers by about 5 m at 40 to
+  50 m from the photo centre and about 15 m at the far corners, from 55 m up, and makes objects there look 16 to 22% too
+  small. Trust the middle of each photo most, and do not rely on the size filter near the corners.
 - 16:9 photos from a Phantom 4 Pro come out about 5% too large.
