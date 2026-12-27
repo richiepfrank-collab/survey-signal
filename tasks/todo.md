@@ -821,3 +821,20 @@ no better, so this scene is beyond both rather than a comparison between them.
 - **Checks:** proposals and labels were viewed together; a looser match and leaving out tile-sized boxes do not change
   the conclusion; the final frames were measured before the run (median 39 px).
 - **Consequence:** the second detector stays experimental and off. Hidden mines among leaves are a stated limit.
+
+## 2026-12-26 — Search for other open drone surveys
+
+- [x] Search for mines and munitions, surveyed DJI photos, plain ground and small objects; check each at its source.
+- [x] Run the app's own position code on the real photos found.
+- [ ] Fix the position faults below, then measure accuracy on EuroSDR and the pistachio orchard.
+- [ ] Count false alarms on dry ground (GeoNadir, Kalahari) for both detectors.
+- [ ] Ask whether the ROCX 2025 data is out and includes colour drone photos.
+
+**Review (2026-12-26):** results are in `data/README.md`. No new PFM-1 survey, but the first real test of map positions:
+- DJI photos are read without warnings, with plausible height, heading and scale (EuroSDR, pistachio orchard).
+- **Autel photos:** height and heading are stored under `drone:`, and the app reads only `drone-dji:`. It falls back to
+  height above sea level. Over 35 listed targets the median error is 110 m, at most 197 m. It does warn and marks them unverified.
+- **Tilt:** with those tags read, the median error is still 8.3 m, because a camera tilted 10 degrees counts as straight down
+  and gives no warning.
+- **Slopes:** the app uses height above take-off as height above ground and gives no warning. The size of the error is not
+  measured yet. It also changes the size estimate, so the 4 to 80 cm filter could hide real mines on sloping ground.
