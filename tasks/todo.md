@@ -827,8 +827,8 @@ no better, so this scene is beyond both rather than a comparison between them.
 - [x] Search for mines and munitions, surveyed DJI photos, plain ground and small objects; check each at its source.
 - [x] Run the app's own position code on the real photos found.
 - [x] Fix the position faults below; measure accuracy on the orchard.
-- [ ] Measure accuracy on EuroSDR (59 points, targets must be clicked).
-- [ ] Count false alarms on dry ground (GeoNadir, Kalahari) for both detectors.
+- [x] Measure accuracy on EuroSDR (59 points, targets must be clicked).
+- [x] Count false alarms on dry ground (GeoNadir, Kalahari) for both detectors (2026-12-27, below).
 - [ ] Ask whether the ROCX 2025 data is out and includes colour drone photos.
 
 **Review (2026-12-26):** results are in `data/README.md`. No new PFM-1 survey, but the first real test of map positions:
@@ -972,15 +972,53 @@ release was at first shown as done, because a pipe hid the failure; fixed.
 
 Rules set before any detector ran on these pictures.
 
-- [ ] **Ground:** open mosaics without known mines, none used in training: GeoNadir 7879 and 8062 (red stony ground, Australia),
+- [x] **Ground:** open mosaics without known mines, none used in training: GeoNadir 7879 and 8062 (red stony ground, Australia),
       577, 587 and 862 to 864 (US desert), and the three Kalahari mosaics. A mosaic that cannot be read is named, not replaced.
-- [ ] **Sample:** 60 windows of 1024 px per mosaic at its own resolution, placed at random with a fixed seed, only where the
+- [x] **Sample:** 60 windows of 1024 px per mosaic at its own resolution, placed at random with a fixed seed, only where the
       whole window has data. Everything in them counts, vehicles and markers too.
-- [ ] **Run:** the app's own detection and size code, 0.15 cut-off, generic model and seed 1.
-- [ ] **Report** per mosaic: candidates per tile and per hectare for the generic model, the second one, and both together, with and
+- [x] **Run:** the app's own detection and size code, 0.15 cut-off, generic model and seed 1.
+- [x] **Report** per mosaic: candidates per tile and per hectare for the generic model, the second one, and both together, with and
       without the 4 to 80 cm filter; share of tiles without any. Ranges by resampling tiles.
-- [ ] **Bar:** with the filter on, both detectors together give at most 2.1 times the candidates of the generic model alone in
+- [x] **Bar:** with the filter on, both detectors together give at most 2.1 times the candidates of the generic model alone in
       at least half of the mosaics. That is the worse of the two DRC images (1.8 and 2.1 times).
-- [ ] Also shown, not part of the bar: the second detector at higher cut-offs, beside the PFM-1 it still finds in the DRC images.
-- [ ] View the strongest candidates and a random sample, and say what they are.
+- [x] Also shown, not part of the bar: the second detector at higher cut-offs, beside the PFM-1 it still finds in the DRC images.
+- [x] View the strongest candidates and a random sample, and say what they are.
 - No mines are here, so this says nothing about finding them.
+
+**Review (2026-12-27):** the bar is missed: two of ten mosaics, five needed. All ten were readable. Results in `models/README.md`.
+- **Checks:** a second count written separately gives the same totals; candidates were viewed for every mosaic; the photo comparison was
+  redone with the app's own merging code and then matches the recorded 68 against 58.
+- **Consequence:** the second detector stays experimental and off by default. Its cut-off stays at 0.15: raising it looked free on the DRC
+  images but loses the gain on unrelated photos.
+
+## 2026-12-27 — Retrain the second detector with dry ground
+
+Goal: fewer false alarms on dry ground without losing PFM-1. Rules set before any training.
+
+- [x] **Pictures:** 40 windows of 1024 px from each of 11 GeoNadir surveys (CC BY 4.0) of red sand, spinifex, clay, gravel, rock and
+      steppe: 59, 62, 64, 66, 3681 (Australia), 12810, 15851, 17816 (Arizona), 9875 (California), 18167 (Argentina), 20161 (Lesotho).
+      None within 100 km of a mosaic on which false alarms are counted; the builder refuses those mosaics.
+- [x] **Set:** `scripts/build_drone_set.py` with `--background dry=...` and `--empty 450`: dry ground is half of the pasted and half of the
+      empty images. Real photos, validation, pasted total and everything else as before.
+- [x] **Training:** exactly the settings of seeds 1 to 3 (600 steps, generic model as the start, best epoch by PFM-1 on the gravel
+      flight). Three seeds, all reported, since seeds differ. The one with the best gravel score is judged, as before.
+- [x] **Pass, both needed**, generic model plus the new one at 0.15:
+      - Dry ground: at most 2.1 times the generic candidates on at least five of the ten mosaics (4 to 80 cm), as before.
+      - PFM-1 kept: at least 14 of 18 in DRC 3-1 and 8 of 10 in 19-1, at least 47 of 57 on dry grass, and on the thesis photos a lead
+        over the generic model at equal effort of at least 6 at 30 px and 5 at 43 px (half of seed 1's).
+- [x] Also shown: other items, seeds 1 to 3 of the old set on the dry mosaics, and the strongest candidates viewed.
+- If it passes it replaces seed 1 as the recommended second detector, still experimental and off by default.
+- [x] **Added after the scores were seen, rule set before running:** old seed 3 happens to meet every limit above on the test images, but
+      it was noticed among six models there, so that proves nothing. Count false alarms for old seeds 1 to 3 on the 440 windows of the
+      11 surveys above, which none of them was trained on. Seed 3 holds up if it stays at or under 2.1 times the generic candidates
+      on at least 6 of the 11.
+
+**Review (2026-12-27): failed, seed 1 stays.** Table and limits in `models/README.md`.
+
+- Reference check first: the generic model and seed 1 gave the recorded counts again on all ten mosaics and the thesis photos.
+- Judged run 3 (best gravel score, 0.487): 2 of 10 mosaics within the limit, 5 needed. PFM-1 kept: 14 of 18, 9 of 10, 47 of 57,
+  leads of 10 and 13. Runs 1 and 2 fail as well (2 and 4 mosaics; run 2 also loses PFM-1).
+- The three new runs differ from each other more than from the old ones, so the dry pictures made no visible difference.
+- Old seed 3 held up on the 11 surveys it was not trained on (8 of 11, 6 needed), but so did seed 1 (6 of 11). Seed 1 at a cut-off of
+  0.17 to 0.20 gives the same trade, so there is no reason to switch.
+- Not done: longer runs, other mixes, or a checkpoint score that counts false alarms.

@@ -81,11 +81,13 @@ opened at its source and a sample read. **Still no open, labelled drone survey w
 | [Iuvanum theatre, Italy](https://zenodo.org/records/17431997) | DJI Mini 4 Pro, about 22 m up; targets surveyed to about 1 cm | CC BY 4.0 | One 6.4 GB archive; stepped ground |
 | [Helenenschacht](https://github.com/OpenDroneMap/odm_data_helenenschacht) | Autel, RTK, 50 m; target pixels already listed for 35 photos | GPL-3.0 | Tilted 10 degrees |
 
-**Ground without mines**, to count false alarms and as empty backgrounds:
+**Ground without mines**, to count false alarms and as empty backgrounds. The first two were used for that on 2026-12-27
+(`models/README.md`), so do not train on them:
 
 | Source | Content | Licence | Limits |
 |---|---|---|---|
 | [GeoNadir open collection](https://registry.opendata.aws/geonadir-fair-data/) | 8,356 surveys. Useful: 7879 and 8062 (red stony ground, Australia, 5 to 6 mm per pixel); 862 to 864, 577 and 587 (US desert, about 8.5 mm) | CC BY 4.0 | Vehicles, fences and markers to mask; few other dry sites this fine |
+| GeoNadir, used for training on 2026-12-27 | 40 windows each from 59, 62, 64, 66, 3681 (Australia), 12810, 15851, 17816 (Arizona), 9875 (California), 18167 (Argentina), 20161 (Lesotho): red sand, spinifex, clay, gravel, rock, steppe | CC BY 4.0 | Do not count false alarms on them for a model trained on them; no gain from them (`models/README.md`) |
 | [Kalahari, Botswana](https://zenodo.org/records/16874171) | Three mosaics of sand, dry grass and scrub, about 6 mm | CC BY 4.0 | Mosaics only |
 | [Swiss river gravel](https://zenodo.org/records/6415047) | 762 photos, about 1.5 mm | CC BY 4.0 | Three places; rounded wet stones |
 | [Nima, Tibet](https://zenodo.org/records/4899184) | Dry gravel fan, 7.7 mm | CC BY 4.0 | Mosaic only; two vehicles |

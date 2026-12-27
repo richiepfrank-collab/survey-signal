@@ -570,6 +570,99 @@ hidden, seen at a slant; 237 frames, 115 views of a mine, median 39 px. Rules we
 
 Limits: a slanted view from near the ground, one forest and one day, and only 14 mines.
 
+### False alarms on dry ground (2026-12-27): the second detector adds two or three per tile
+
+Ten open mosaics without known mines, none used in training (`data/README.md`): 60 random windows of 1024 px each, at their own
+resolution, app detection and size code, 0.15 cut-off. Rules were written before the run (`tasks/todo.md`). Cells are
+generic / generic plus seed 1. A tile covers 11 to 72 m² here, so counts per hectare depend heavily on resolution.
+
+| Mosaic | mm per pixel | Per tile, no filter | Per tile, 4 to 80 cm | Per hectare, 4 to 80 cm | Both against generic (95% range) | Empty tiles of 60 |
+|---|---|---|---|---|---|---|
+| Australia, red stones (7879) | 3.3 | 3.5 / 9.1 | 1.8 / 7.4 | 1,606 / 6,618 | 4.1 (3.0 to 6.2) | 28 / 2 |
+| Australia, stones and bushes (8062) | 5.4 | 20.5 / 26.3 | 12.7 / 18.5 | 4,115 / 5,974 | 1.5 (1.3 to 1.6) | 3 / 0 |
+| US desert (577) | 6.6 | 3.1 / 3.6 | 0.5 / 1.0 | 101 / 212 | 2.1 (1.6 to 3.3) | 46 / 28 |
+| US dry clay (587) | 6.7 | 6.2 / 7.4 | 4.4 / 5.5 | 941 / 1,191 | 1.3 (1.2 to 1.5) | 14 / 7 |
+| US desert (862) | 8.3 | 2.4 / 4.6 | 0.2 / 2.4 | 33 / 333 | 10.2 (5.6 to 30.2) | 52 / 9 |
+| US desert (863) | 4.5 | 1.8 / 4.4 | 0.2 / 2.9 | 93 / 1,332 | 14.3 (9.0 to 30.0) | 50 / 9 |
+| US desert, stony (864) | 6.1 | 2.7 / 5.2 | 0.8 / 3.2 | 190 / 823 | 4.3 (3.0 to 7.9) | 44 / 9 |
+| Kalahari 1 | 6.2 | 2.2 / 3.8 | 0.6 / 2.1 | 142 / 537 | 3.8 (2.4 to 10.1) | 47 / 13 |
+| Kalahari 2 | 5.8 | 2.5 / 4.9 | 0.9 / 3.3 | 245 / 931 | 3.8 (2.5 to 8.4) | 40 / 14 |
+| Kalahari 3 | 6.1 | 2.8 / 4.5 | 0.8 / 2.5 | 206 / 640 | 3.1 (2.1 to 6.9) | 45 / 12 |
+
+- **The limit set beforehand is missed.** Both detectors together were to give at most 2.1 times the generic model's candidates, as
+  in the DRC images, on at least five of the ten mosaics. They do on two; 577 misses narrowly (2.11).
+- **In candidates to review:** seed 1 adds 0.5 to 5.8 per tile, 2.3 at the median. The highest ratios come where the generic
+  model marks almost nothing (0.2 per tile), so the ratio alone overstates the cost there.
+- **Quiet ground stops being quiet:** on seven of the ten the generic model leaves 40 or more of 60 tiles empty; with seed 1
+  only 9 to 28 of those tiles stay empty.
+- **What they mark** (strongest and random candidates viewed): seed 1 marks pale stones with a shadow, dung, twigs, yellow flowers and
+  patches of bare ground; the generic model marks small bushes, dead wood, stone piles, survey markers and people. Some marks are smears
+  and hard edges made by the stitching. None looked like a mine; a 23 cm piece of green plastic came closest.
+
+**A higher cut-off for seed 1 alone is not a free fix.** Generic model at 0.15 plus seed 1 at the cut-off shown. This was tried after
+seeing the counts above, first on the DRC images, then on the thesis photos, which come from another source:
+
+| Seed 1 cut-off | Added per tile, dry ground, median | DRC 3-1 / 19-1, 4 to 80 cm: PFM-1 of 18 / 10 | Thesis photos, 30 / 43 px: PFM-1 of 135 | Generic alone, same effort, 30 / 43 px |
+|---|---|---|---|---|
+| off | 0 | 2 / 4 | 39 / 53 | 39 / 53 |
+| 0.30 | 0.2 | 14 / 9 | 40 / 59 | 40 / 54 |
+| 0.20 | 1.0 | 15 / 9 | 50 / 63 | 45 / 56 |
+| 0.15 (the app) | 2.3 | 16 / 9 | 60 / 68 | 48 / 58 |
+
+At 0.30 the DRC images lose little, but on the unrelated photos the gain is gone at 30 px. The DRC mines come from the group that
+supplied the training photos, which may be why seed 1 is surer of them. The cut-off stays at 0.15.
+
+Limits: no mines here, so the mosaics say nothing about finding them; a PFM-1 would be only 14 to 37 px long at these resolutions.
+That the ground holds no mines rests on where it is, not on a check. Five of the ten places are in the US. Ranges resample tiles
+within a mosaic, not places.
+
+### Retrained with dry ground (2026-12-27): no improvement, keep seed 1
+
+Three new runs with exactly the settings of seeds 1 to 3, but with half of the pasted and half of the empty training images on dry
+ground: 440 windows from 11 open surveys, none within 100 km of the ten mosaics above (`data/README.md`). The pass rules were
+written before training (`tasks/todo.md`), and the run with the best gravel score, run 3, is the one judged.
+
+Generic model plus each second detector at 0.15. Dry-ground and DRC counts use the 4 to 80 cm filter. In brackets: the generic model
+alone at the same review effort.
+
+| | Needed | Old seed 1 | Old seed 2 | Old seed 3 | New run 1 | New run 2 | **New run 3** |
+|---|---|---|---|---|---|---|---|
+| Score on the gravel flight | | 0.572 | 0.451 | 0.502 | 0.466 | 0.478 | **0.487** |
+| Mosaics at or under 2.1 times the generic candidates | 5 of 10 | 2 | 5 | 5 | 2 | 4 | **2** |
+| Candidates added per tile, median mosaic | | 2.3 | 1.7 | 1.1 | 2.6 | 1.0 | **6.0** |
+| PFM-1 in DRC 3-1, of 18 | 14 | 16 (5) | 13 (2) | 14 (3) | 15 (3) | 11 (2) | **14 (3)** |
+| PFM-1 in DRC 19-1, of 10 | 8 | 9 (6) | 9 (6) | 8 (6) | 9 (6) | 9 (6) | **9 (6)** |
+| PFM-1 on dry grass, of 57 | 47 | 50 (47) | 48 (47) | 48 (46) | 48 (47) | 46 (47) | **47 (47)** |
+| Thesis photos, 30 px, of 135 | lead of 6 | 60 (48) | 56 (45) | 57 (47) | 59 (45) | 46 (43) | **58 (48)** |
+| Thesis photos, 43 px, of 135 | lead of 5 | 68 (58) | 68 (57) | 61 (56) | 68 (56) | 59 (56) | **70 (57)** |
+| Other items in 3-1 / 19-1, of 113 / 21 | | 94 / 16 | 96 / 14 | 98 / 15 | 98 / 16 | 95 / 12 | **96 / 16** |
+
+- **Failed.** Run 3 keeps the PFM-1 but adds 6.0 candidates per dry tile, more than twice as many as seed 1. Neither other new run
+  passes: run 1 is about as noisy as seed 1, and run 2 is quieter but finds fewer PFM-1.
+- **Dry ground in training made no visible difference.** The three new runs differ from each other more than from the old ones, so chance in a
+  600-step run outweighs the change of pictures. Longer runs or other settings were not tried.
+- **What run 3 marks** (its eight strongest per mosaic viewed): pale stones with a shadow, yellow flowers, dark balls or cans,
+  survey markers and glare. None looked like a mine.
+- **The gravel score gives no warning of false alarms.** The best score in each set belongs to its noisiest model. That flight has
+  18 mines and parts, and 36 empty tiles of one kind of ground.
+
+**Old seed 3 meets every limit, but is not a better choice.** This was noticed only after seeing the scores, so it was checked on
+the 11 training surveys, which no old seed was trained on, with a rule set first (at most 2.1 times on at least 6 of 11). It held on 8;
+seed 2 did on 7 and seed 1 on 6, so these places are easier. Seed 3 marks less of everything, though, and a slightly higher
+cut-off for seed 1 does the same or better:
+
+| Second detector | Added on the ten mosaics / the 11 surveys | PFM-1 found, all five tests (of 355; the thesis mines count twice, at two sizes) |
+|---|---|---|
+| Seed 1 at 0.15 (the app) | 1,564 / 1,265 | 203 |
+| Seed 1 at 0.17 | 1,129 / 986 | 197 |
+| Seed 3 at 0.15 | 1,178 / 717 | 188 |
+| Seed 1 at 0.20 | 700 / 691 | 187 |
+
+Seed 1 at 0.15 stays the recommended second detector, experimental and off by default, because it finds the most PFM-1. The cost
+in false alarms on dry ground stands. The limits of the section above apply here too, and all these test images have now been
+used for many comparisons. SHA-256, not published: run 1 `4de4e61d1bca4a6d406885371b778a89c2583073ebd73aa85f0ede49d3effb29`, run 2
+`956f15af0e137c2744de32ca28d5dc646014e3095701be515ae0b6f956b99dd3`, run 3 `a2a908fd308550b60f3387a9123ca0a6d28050e81a227aec62552ef9f2501e1a`.
+
 ## Fine-tuned model (2026-12-25): do not use
 
 > Trained with the loss fault described above, found on 2026-12-26. The fault does not explain its

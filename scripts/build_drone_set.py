@@ -2,7 +2,7 @@
 
     python scripts/build_drone_set.py --photos datasets/PNGImages --labels datasets/Annotations \\
         --background munich=datasets/munich --background canola=datasets/canola \\
-        --background vaste=datasets/uavvaste --out datasets/drone-set
+        --background vaste=datasets/uavvaste --background dry=datasets/dry --out datasets/drone-set
 
 Real mines come from Binghamton University "Scatterable Landmine Detection Project"
 Datasets 8 (photos) and 9 (Pascal VOC boxes): three lawn and three rubble flights for training,
@@ -10,6 +10,9 @@ and the gravel flight for choosing checkpoints. Because each photo is centred on
 copy of each is shifted, with mirrored edges, so that position says nothing. Items cut out of the
 training photos are also pasted at true scale onto other drone imagery. Leaves and stones cut
 out the same way are pasted beside them without a label, so that a pasted edge is not a clue.
+
+``dry`` is optional: GeoTIFF windows of stony or sandy ground, named after their GeoNadir survey.
+When given, it supplies half of the pasted and half of the empty images.
 
 Validation holds real photos only: the gravel flight, plus object-free windows of a garden that
 training never sees. Nothing from it is cut out or pasted. The DRC images and SULAND_v2's
@@ -51,6 +54,8 @@ UNLABELLED: dict[str, Box] = {
     "SplitDataset_2019_12_19_910109_tuiv": (1, 0, 605, 62, 640),
 }
 FORBIDDEN = {"drc", "data-ood"}
+# Dry-ground mosaics on which false alarms are counted (models/README.md).
+DRY_TESTS = {"7879", "8062", "577", "587", "862", "863", "864", "kal1", "kal2", "kal3"}
 
 
 @dataclass
@@ -215,7 +220,7 @@ def paste(canvas: Image.Image, cut: Cutout, scale: float, rng: random.Random,
 def background_window(path: Path, kind: str, rng: random.Random
                       ) -> tuple[Image.Image, float] | None:
     """A TILE window and its mm per pixel. None when it is mostly outside the mosaic."""
-    if kind == "munich":
+    if kind in ("munich", "dry"):
         import rasterio  # the "geotiff" extra
         from rasterio.windows import Window
 
@@ -298,12 +303,14 @@ def build(photos: Path, labels: Path, backgrounds: dict[str, Path], out: Path,
 
     pool = {kind: sorted(p for p in folder.rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
             for kind, folder in backgrounds.items()}
+    if tests := [p.name for p in pool.get("dry", []) if re.split("[_-]", p.stem)[0] in DRY_TESTS]:
+        raise ValueError(f"{tests[0]} is from a mosaic used to count false alarms")
     held = [("munich", p) for p in pool.get("munich", []) if VAL_BACKGROUND in p.name]
     train = {kind: [p for p in paths if VAL_BACKGROUND not in p.name]
              for kind, paths in pool.items()}
     if not held or not all(train.values()):
         raise ValueError("Need backgrounds for training and the held-out garden for validation")
-    scaled = [kind for kind in train if kind in ("munich", "canola")]
+    scaled = [kind for kind in train if kind in ("munich", "canola", "dry")]
 
     def windows(pick, wanted: int):
         done = 0
@@ -319,7 +326,10 @@ def build(photos: Path, labels: Path, backgrounds: dict[str, Path], out: Path,
             raise ValueError(f"Only {done} of {wanted} usable background windows")
 
     def pick_from(kinds: list[str]):
-        kind = rng.choice(kinds)
+        if "dry" in kinds and rng.random() < 0.5:
+            kind = "dry"
+        else:
+            kind = rng.choice([k for k in kinds if k != "dry"])
         return kind, rng.choice(train[kind])
 
     for i, kind, window, mm in windows(lambda: pick_from(scaled), pasted):
@@ -359,7 +369,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--photos", required=True, type=Path, help="Dataset 8 (PNGImages)")
     p.add_argument("--labels", required=True, type=Path, help="Dataset 9 (Annotations)")
     p.add_argument("--background", required=True, action="append", metavar="KIND=DIR",
-                   help="munich (required), canola or vaste, with its folder; repeatable")
+                   help="munich (required), canola, vaste or dry, with its folder; repeatable")
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--pasted", type=int, default=600)
     p.add_argument("--empty", type=int, default=300)
@@ -368,8 +378,8 @@ def main(argv: list[str] | None = None) -> None:
     backgrounds = {}
     for entry in args.background:
         kind, _, folder = entry.partition("=")
-        if not re.fullmatch("munich|canola|vaste", kind) or not folder:
-            p.error(f"--background {entry}: use munich=DIR, canola=DIR or vaste=DIR")
+        if not re.fullmatch("munich|canola|vaste|dry", kind) or not folder:
+            p.error(f"--background {entry}: use munich=DIR, canola=DIR, vaste=DIR or dry=DIR")
         backgrounds[kind] = Path(folder)
     try:
         print(json.dumps(build(args.photos, args.labels, backgrounds, args.out,
