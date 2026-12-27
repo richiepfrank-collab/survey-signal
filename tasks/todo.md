@@ -947,3 +947,16 @@ height above each target. The false picks two independent checkers found are tak
   are not corrected there. The two Phantom 4 RTKs each have their own.
 - **Cost of being honest:** Phantom 4 Pro, P1 and Autel photos record no lens data, so they are always unverified now, even
   though 35 Autel targets were 0.7 m off. No photo marked as corrected in the camera (`DewarpFlag` 1) was available to test.
+
+## 2026-12-27 — A release button
+
+The user asked for it because cloud sessions may not create releases.
+
+- [x] `.github/workflows/release.yml`: started by hand from main only, runs the full tests, then publishes. Refuses when the
+      notes are missing, still marked as a draft, or lack the safety statement, and when the version already has a tag.
+- [x] `scripts/release_notes.py` prepares the notes (GitHub shows every line break, so wrapped lines are joined), with tests.
+- [ ] First real run: the button only appears once this is on main, so publishing itself is untested until then.
+
+**Review (2026-12-27).** actionlint and all 173 tests pass. The workflow's shell steps were run against a stand-in for GitHub: they
+publish once, and stop when the tag exists, when the lookup fails, and when GitHub refuses. That run found that a refused
+release was at first shown as done, because a pipe hid the failure; fixed.

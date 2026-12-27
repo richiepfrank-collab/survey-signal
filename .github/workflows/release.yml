@@ -1,0 +1,40 @@
+# Publishes the version in backend/__init__.py with the notes in docs/release-vX.Y.Z.md.
+# Only runs when a person clicks "Run workflow" on the Actions tab, and only from main.
+name: Release
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: release
+defaults:
+  run:
+    shell: bash  # stops at a failure inside a pipe too, so a refused release is not shown as done
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # to create the tag and the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Prepare the notes, or stop if they are not ready
+        run: |
+          python3 scripts/release_notes.py "$GITHUB_SHA" > "$RUNNER_TEMP/release.json"
+          jq -r '.name, "", .body' "$RUNNER_TEMP/release.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Stop if this version already has a tag
+        run: |
+          tag=$(jq -r .tag_name "$RUNNER_TEMP/release.json")
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq ".[].ref")
+          if grep -qxF "refs/tags/$tag" <<< "$existing"; then
+            echo "::error::$tag already exists. Raise the version in backend/__init__.py first."
+            exit 1
+          fi
+      - name: Publish
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/releases" --input "$RUNNER_TEMP/release.json" \
+            --jq '"Published: " + .html_url' | tee -a "$GITHUB_STEP_SUMMARY"
