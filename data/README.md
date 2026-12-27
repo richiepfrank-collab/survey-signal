@@ -76,7 +76,7 @@ opened at its source and a sample read. **Still no open, labelled drone survey w
 
 | Source | Content | Licence | Limits |
 |---|---|---|---|
-| [EuroSDR benchmark, Wards Hill Quarry](https://zenodo.org/records/10059050) | DJI Phantom 4 RTK, with and without RTK, about 55 m up; 59 surveyed points. **Most thorough** | CC BY 4.0 | Targets must be clicked by hand; labels in the coordinate sheet are one row off; uneven ground |
+| [EuroSDR benchmark, Wards Hill Quarry](https://zenodo.org/records/10059050) | DJI Phantom 4 RTK, with and without RTK, about 55 m up; 59 surveyed points. **Most thorough** | CC BY 4.0 | **Measured 2026-12-27** (`tasks/todo.md`). Names in the coordinate sheet sit one row above their values, and GF8's are missing; ground varies by 28 m; one solid 43 GB archive pair |
 | [Pistachio orchard, Spain](https://zenodo.org/records/7271542) | DJI, ordinary GPS, 86 photos straight down, 55 m; 5 points on near-flat ground | CC BY 4.0 | Targets must be clicked; survey accuracy not stated |
 | [Iuvanum theatre, Italy](https://zenodo.org/records/17431997) | DJI Mini 4 Pro, about 22 m up; targets surveyed to about 1 cm | CC BY 4.0 | One 6.4 GB archive; stepped ground |
 | [Helenenschacht](https://github.com/OpenDroneMap/odm_data_helenenschacht) | Autel, RTK, 50 m; target pixels already listed for 35 photos | GPL-3.0 | Tilted 10 degrees |

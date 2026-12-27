@@ -860,3 +860,90 @@ no better, so this scene is beyond both rather than a comparison between them.
 - **Consequence for users:** ordinary DJI photos are now "unverified" with sizes unknown until the operator sets the height
   above ground or confirms level ground. That is deliberate.
 - **Known and left:** photos saved in a narrower format than the sensor (16:9 on a Phantom 4 Pro) get a scale about 5% too large.
+
+## 2026-12-27 — Accuracy on the EuroSDR quarry, and v0.1.1 release notes
+
+Rules set before any result was seen. The position code stays as it is in `a62ae4a` for the whole measurement.
+
+- [x] Photos: Phantom 4 RTK flights with and without RTK, and the P1 flight whose gimbal reports a 180 degree roll. All
+      three are independent of the photos used while fixing. Keep every target seen in every photo read, not a selection.
+- [x] Find the target discs in crops without using the app's own prediction, and check names against the cards.
+- [x] Report horizontal error (median, 90th percentile, worst) per flight for: v0.1.0, today's code with level ground
+      confirmed (which is false at this site), and today's code with the true height above each target. The last one separates the
+      effect of slope from everything else.
+- [x] Report the scale error, because it drives the 4 to 80 cm filter, and whether each photo is flagged by default.
+- [x] Count targets that could not be found. Independent review of the measurement before publishing numbers.
+- [x] Draft v0.1.1 release notes and version bump for the user to review. Nothing is published without them.
+- [x] Correct lens distortion with the calibration stored in each photo (`DewarpData`): next section.
+
+**Review (2026-12-27).** Median error in metres. "Level" is today's code with level ground confirmed, "true" uses the real
+height above each target. The false picks two independent checkers found are taken out.
+
+| Photos | Views / targets | v0.1.0 | Level | True | True + lens calibration |
+|---|---|---|---|---|---|
+| P4 RTK, straight down | 1,597 / 58 | 6.8 | 6.8 (max 37.0) | 2.6 (p90 8.2, max 18.2) | 1.5 (p90 2.4, max 4.8) |
+| P4 RTK, tilted 20 degrees | 254 | 27.5 | 7.3 | 2.3 | |
+| P4 RTK, tilted 45 degrees | 45 / 17, the nearest 8% | 53.3 | 6.4 | 1.8 | |
+| P1, roll 180 | 27 / 7 | 33.5 | 2.3 | 2.2 | |
+| P1, roll 0 | 18 / 6 | 2.1 | 2.1 | 2.6 | |
+| P4, ordinary GPS, straight down | 1,486 / 58 | 5.6 | 5.7 (max 34.2) | 2.4 (p90 6.1, max 18.7) | 2.7 (p90 5.0, max 14.5) |
+
+- **The roll and tilt fixes hold on photos not used to make them.** The P1 rows rest on 7 targets: a check that the half
+  turn is read correctly, not a precise figure.
+- **Tilted rows flatter the app**: small, far discs were missed. Over all targets in view the checkers estimate about 10
+  (level) and 3 (true) at 20 degrees, and 25 to 29 and 7 to 11 at 45 degrees. Tilted photos stay unverified either way.
+- **Slopes:** the ground was 0.92 to 1.43 times as far below the camera as the app assumed. By default all photos are
+  unverified with unknown size; confirming level ground wrongly removes that warning while errors reach 37 m.
+- **New fault, lens distortion:** with the true height, the error grows from 0.7 m near the centre to 10.8 at 60 to 70 m and
+  15 beyond. The camera's own calibration cuts these to 2.3 and 3.0. A bend fitted from the targets alone agrees with
+  it (k1 -0.278 against -0.268). Discs near corners measure 16 to 22% too small. The Mavic 3E stores a calibration too, also
+  marked uncorrected; it implies about 7 m at the corners from 55 m up (calculated, not measured).
+- **With ordinary GPS** the calibration helps only from about 40 m out (9.0 to 4.2 at 60 to 70 m) and is
+  slightly worse in the middle, where GPS drift dominates. These picks were not checked by eye.
+- **Limits:** one site, one flight for each row, 58 targets seen many times. Resampling whole targets gives 5.6 to 8.0
+  for the 6.8. GF8 is left out: the sheet lacks its coordinates.
+- **Mistakes caught in the measuring:** crops that cut off photo corners (first medians 5 instead of 6.8), name cards and
+  stones taken for discs, and neighbouring targets mixed up.
+
+## 2026-12-27 — Lens distortion fix
+
+- [x] Undo lens bend for positions, sizes, map outline and the photo drawn on the map, from `DewarpData` with `DewarpFlag` 0.
+- [x] Flag photos with no usable record. Give no size beyond half the centre-to-corner distance: on a Phantom 4
+      RTK sizes read up to 10% too small there.
+- [x] Flag positions in sessions from development builds (schema 5) as older.
+- [x] Tests against a projection written separately; corners included.
+- [x] Score the EuroSDR targets again with the app's own code, and check a second camera without surveyed points.
+- [x] Independent review, then a pull request for the user to merge.
+
+**Review (2026-12-27).** Median error in metres with the app's code after the fix, on the same sightings as above:
+
+| Photos | Level, before | Level, after | True, before | True, after |
+|---|---|---|---|---|
+| P4 RTK, straight down | 6.8 (max 37.0) | 4.5 (max 24.9) | 2.6 (max 18.2) | 1.5 (p90 2.4, max 4.8) |
+| P4 RTK, tilted 20 degrees | 7.3 | 5.5 | 2.3 | 1.6 |
+| P4 RTK, tilted 45 degrees, nearest targets | 6.4 | 6.3 | 1.8 | 1.8 |
+| P4, ordinary GPS, straight down | 5.7 (max 34.2) | 4.4 (max 25.8) | 2.4 (max 18.7) | **2.7, worse** (max 14.5) |
+| P4, ordinary GPS, tilted 20 degrees | 6.4 | 5.1 | 3.2 | **4.3, worse** |
+| P4, ordinary GPS, tilted 45 degrees | 5.7 | 5.7 | 2.4 | **3.0, worse** |
+| P1 (no calibration in the photo) | 2.3, 2.1 | unchanged | 2.2, 2.6 | unchanged |
+
+- The worse rows are one flight with ordinary GPS whose position drifts by metres; there the bend had partly hidden the
+  drift. Its picks were not checked by eye. The RTK flight, where drift cannot hide anything, improves or stays level.
+- The fault was found on these photos, so they are not an independent test of the idea. The correction uses the camera's
+  numbers only, nothing fitted to the targets.
+- **Mavic 3E, no surveyed points:** three overlapping photos of another site were matched in pairs. Fitting one flat
+  surface leaves a median misfit of 8.5, 7.5 and 14.8 px as taken, 5.6, 4.5 and 6.8 px with the bend removed, and 12.6, 11.8
+  and 22.9 px with it applied the wrong way. The ground there is not flat, so some misfit remains.
+- **Two independent reviewers** agreed with OpenCV to 2e-10 and found one serious fault: of the two real Phantom 4 RTK calibrations
+  at hand, one was refused for the whole photo because its formula stops 40 pixels short of the corners. Such photos are
+  now corrected; the last few pixels take the last position the formula reaches, and give no size. No surveyed points were
+  available for that drone. They also found safeguards without tests; the ones that matter now have one.
+- **A third reviewer** found that sizes meant nothing in the outermost corners of that second drone's photos: a 40 cm disc
+  read 1.9 m, and the size filter could have hidden a mine. No size is given now where the lens squeezes shapes to under 0.6
+  (1.4% and 2.5% of the two Phantom 4 photos, 0.04% of a Mavic 3 one). Elsewhere a disc reads at most 19% too large.
+- The corners of a Phantom 4 photo tilted 45 degrees now look 82 to 83 degrees from straight down, so the limit beyond which
+  there is no position went from 80 to 85. Flatter photos have positions but are not drawn on the map.
+- The Mavic 3 files here all carry the same numbers, across three drones and two models, so differences between drones
+  are not corrected there. The two Phantom 4 RTKs each have their own.
+- **Cost of being honest:** Phantom 4 Pro, P1 and Autel photos record no lens data, so they are always unverified now, even
+  though 35 Autel targets were 0.7 m off. No photo marked as corrected in the camera (`DewarpFlag` 1) was available to test.

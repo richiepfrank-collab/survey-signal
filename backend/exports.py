@@ -7,6 +7,7 @@ from xml.sax.saxutils import escape
 
 from jinja2 import Template
 
+from . import __version__
 from .detector import MAIN, SECOND
 
 DISCLAIMER = (
@@ -118,7 +119,7 @@ def to_geojson(detections: list[dict], statuses=("confirmed",),
             },
         })
     missing = unlocated(detections, statuses, images)
-    properties = {"generator": "Survey Signal v0.1.0", "disclaimer": DISCLAIMER,
+    properties = {"generator": f"Survey Signal v{__version__}", "disclaimer": DISCLAIMER,
                   "generated_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(),
                   "models": models_used(images), "unlocated_candidates": missing,
                   "images": [{"source_image": i["file"], "model_sha256": i.get("model_sha256"),

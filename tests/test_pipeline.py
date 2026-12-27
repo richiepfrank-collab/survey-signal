@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from backend import detector
+from backend import __version__, detector
 from backend.detector import Detection, _iou, _merge, _nms
 from backend.exports import to_geojson
 from backend.georef import ImageGeo
@@ -45,6 +45,7 @@ def test_geojson_exports_only_confirmed_by_default():
     gj = to_geojson(dets)
     assert len(gj["features"]) == 1 and gj["features"][0]["properties"]["id"] == "a"
     assert "disclaimer" in gj["properties"]
+    assert gj["properties"]["generator"] == f"Survey Signal v{__version__}"
 
 
 def test_detector_does_not_download_an_unconfigured_model(monkeypatch):
@@ -80,7 +81,10 @@ def test_geotiff_reader_reads_a_bounded_window(tmp_path):
 # --- EXIF footprint georeferencing -------------------------------------------
 
 def _gps_jpeg(path, *, gps_alt_m=1500, focal_35=24, xmp=None, size=(400, 300), prefix="drone-dji"):
-    """Write a JPEG with EXIF GPS (13.5 N, 104.9 E) and an optional DJI-style XMP packet."""
+    """Write a JPEG with EXIF GPS (13.5 N, 104.9 E) and an optional DJI-style XMP packet.
+
+    With a packet, the lens counts as corrected in the camera unless ``xmp`` says otherwise.
+    """
     import piexif
     from PIL import Image
 
@@ -98,7 +102,8 @@ def _gps_jpeg(path, *, gps_alt_m=1500, focal_35=24, xmp=None, size=(400, 300), p
         exif["Exif"][piexif.ExifIFD.FocalLengthIn35mmFilm] = focal_35
     Image.new("RGB", size, (90, 120, 60)).save(path, format="JPEG", exif=piexif.dump(exif))
     if xmp:
-        attrs = " ".join(f'{prefix}:{k}="{v}"' for k, v in xmp.items())
+        tags = {"DewarpFlag": "1", **xmp}
+        attrs = " ".join(f'{prefix}:{k}="{v}"' for k, v in tags.items() if v is not None)
         packet = (b"http://ns.adobe.com/xap/1.0/\x00<x:xmpmeta><rdf:Description "
                   + attrs.encode() + b"/></x:xmpmeta>")
         raw = path.read_bytes()
@@ -147,7 +152,7 @@ def test_sea_level_gps_altitude_is_flagged_not_trusted(tmp_path, monkeypatch):
     geo = georef.extract_geo(str(path))
     assert geo.altitude_source == "exif_gps_altitude_above_sea_level"
     assert geo.yaw_source == "assumed_north_up"
-    assert geo.quality == "unverified" and len(geo.warnings) == 3  # height, heading, tilt
+    assert geo.quality == "unverified" and len(geo.warnings) == 4  # height, heading, tilt, lens
 
     monkeypatch.setenv("MINEMARK_AGL_M", "35")
     geo = georef.extract_geo(str(path))

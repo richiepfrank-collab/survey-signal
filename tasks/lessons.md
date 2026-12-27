@@ -2,6 +2,15 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-27 — One good example is not the range.** The lens fix was built on one drone's calibration and refused another
+  drone of the same model. The second photo had been on disk all along. Rule: before trusting a check that rejects input,
+  run it over every real file at hand and explain each rejection.
+
+- **2026-12-27 — A search window hides the errors it cannot contain.** Crops placed by a simple camera model cut off the
+  photo corners, so the first accuracy figures were too good. In tilted photos only near targets were found, and a third of
+  the 45 degree picks were stones. Rule: report how many targets in view were not scored and where they lie, and look at
+  every pick, or a random sample and the worst ones, before quoting a figure.
+
 - **2026-12-26 — Synthetic camera tags only test what I already believe.** Every position test passed while real
   mapping photos had their markers mirrored, because no made-up photo had a gimbal roll. Rule: check position code on
   original photos from each drone family, and use the ground's motion between overlapping photos as an independent
