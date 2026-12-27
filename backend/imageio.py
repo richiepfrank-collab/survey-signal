@@ -97,12 +97,25 @@ def open_tile_reader(image_path: str) -> TileReader:
     return PillowTileReader(image_path)
 
 
-def render_preview(image_path: str, max_px: int = 2048, rotate_cw_deg: float = 0.0) -> Image.Image:
+def _perspective(size: tuple[int, int], corners: list[tuple[float, float]]) -> list[float]:
+    """Pillow PERSPECTIVE coefficients drawing an image with its corners at these points."""
+    w, h = size
+    rows, values = [], []
+    for (x, y), (u, v) in zip(corners, ((0, 0), (w, 0), (w, h), (0, h)), strict=True):
+        rows += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
+        values += [u, v]
+    return np.linalg.solve(np.array(rows, dtype=float), np.array(values, dtype=float)).tolist()
+
+
+def render_preview(image_path: str, max_px: int = 2048, rotate_cw_deg: float = 0.0,
+                   outline: dict | None = None) -> Image.Image:
     """Downsampled RGBA overview of an image, for use as the review map's backdrop.
 
     GeoTIFFs are read decimated, so a multi-hundred-megapixel orthomosaic never
     has to fit in memory; areas outside the raster's valid mask are transparent.
-    ``rotate_cw_deg`` turns a camera frame so that north is up.
+    ``outline`` (``ImageGeo.outline``) lays a camera frame on the ground with north up, so it
+    lines up with its markers. ``rotate_cw_deg`` only turns it, as sessions from before
+    tilt was allowed for need.
     """
     if Path(image_path).suffix.lower() in GEOTIFF_SUFFIXES:
         try:
@@ -124,6 +137,14 @@ def render_preview(image_path: str, max_px: int = 2048, rotate_cw_deg: float = 0
             with Image.open(image_path) as image:
                 image.thumbnail((max_px, max_px))
                 preview = image.convert("RGBA")
+    if outline:
+        wide, high = outline["size_px"]
+        scale = min(1.0, max_px / max(wide, high))
+        size = (max(1, round(wide * scale)), max(1, round(high * scale)))
+        corners = [(x * size[0], y * size[1]) for x, y in outline["corners"]]
+        return preview.transform(size, Image.Transform.PERSPECTIVE,
+                                 _perspective(preview.size, corners),
+                                 resample=Image.Resampling.BICUBIC)
     if rotate_cw_deg % 360:
         # Pillow rotates counter-clockwise; the expanded corners stay transparent.
         preview = preview.rotate(-rotate_cw_deg, resample=Image.Resampling.BICUBIC, expand=True)

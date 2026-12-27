@@ -2,6 +2,11 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-26 — Synthetic camera tags only test what I already believe.** Every position test passed while real
+  mapping photos had their markers mirrored, because no made-up photo had a gimbal roll. Rule: check position code on
+  original photos from each drone family, and use the ground's motion between overlapping photos as an independent
+  check of heading and scale when there are no surveyed points.
+
 - **2026-12-26 — After choosing a test subset, measure it again before running.** I planned a test
   with mines of about 43 px, the median of all photos, then kept only the photos looking down. Those were
   taken closer, most mines were over 65 px, and the result reversed once the size was right. Rule: check

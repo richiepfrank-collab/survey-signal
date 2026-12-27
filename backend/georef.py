@@ -60,6 +60,7 @@ class ImageGeo:
     gsd_m: float  # ground sample distance, meters/pixel, for a camera pointing straight down
     yaw_deg: float = 0.0  # compass heading of the image's top edge, clockwise from north
     pitch_deg: float = -90.0  # -90 is straight down; above that the view leans towards yaw_deg
+    roll_deg: float = 0.0  # turn of the camera about its line of sight
     altitude_source: str = "unspecified"
     yaw_source: str = "unspecified"
     gsd_source: str = "unspecified"
@@ -75,8 +76,10 @@ class ImageGeo:
 
         None when the pixel looks at or near the horizon, where there is no usable point.
         """
-        right = (px - self.width_px / 2) * self.gsd_m
-        up = -(py - self.height_px / 2) * self.gsd_m  # image y grows downward
+        x, y = (px - self.width_px / 2) * self.gsd_m, (py - self.height_px / 2) * self.gsd_m
+        roll = math.radians(self.roll_deg)
+        right = x * math.cos(roll) - y * math.sin(roll)
+        up = -(x * math.sin(roll) + y * math.cos(roll))  # image y grows downward
         tilt = math.radians(self.pitch_deg + 90)
         ahead = up * math.cos(tilt) + self.altitude_m * math.sin(tilt)
         down = self.altitude_m * math.cos(tilt) - up * math.sin(tilt)
@@ -107,12 +110,31 @@ class ImageGeo:
         dlon = east_m / (EARTH_RADIUS_M * math.cos(math.radians(self.lat))) * (180 / math.pi)
         return self.lon + dlon, self.lat + dlat
 
+    def outline(self) -> dict | None:
+        """Where the photo's corners fall in its north-up bounding box, to draw it on the map.
+
+        ``corners`` are fractions of the box from its north-west corner, for the photo's
+        top-left, top-right, bottom-right and bottom-left; ``size_px`` is the box in pixels.
+        """
+        bounds = footprint_bounds(self)
+        if bounds is None:
+            return None
+        (south, west), (north, east) = bounds
+        w, h = self.width_px, self.height_px
+        corners = [self.pixel_to_lonlat(*p) for p in ((0, 0), (w, 0), (w, h), (0, h))]
+        per_degree = EARTH_RADIUS_M * math.pi / 180 / self.gsd_m
+        return {"corners": [[(lon - west) / (east - west), (north - lat) / (north - south)]
+                            for lon, lat in corners],
+                "size_px": [(east - west) * per_degree * math.cos(math.radians(self.lat)),
+                            (north - south) * per_degree]}
+
     def describe(self) -> dict:
         return {
             "method": "exif_footprint", "quality": self.quality,
             "altitude_agl_m": round(self.altitude_m, 2), "altitude_source": self.altitude_source,
             "yaw_deg": round(self.yaw_deg, 2), "yaw_source": self.yaw_source,
-            "pitch_deg": round(self.pitch_deg, 2),
+            "pitch_deg": round(self.pitch_deg, 2), "roll_deg": round(self.roll_deg, 2),
+            "outline": self.outline(),
             "gsd_m": self.gsd_m, "gsd_source": self.gsd_source,
             "scale_measured": self.scale_measured,
             "warnings": list(self.warnings),
@@ -200,8 +222,14 @@ def _read_xmp_numbers(image_path: str) -> dict[str, float]:
     return found
 
 
-def _operator_agl_override() -> float | None:
-    raw = os.environ.get("MINEMARK_AGL_M")
+def height_settings() -> dict[str, str]:
+    """The operator's height settings now, as given; kept with each upload for its later job."""
+    return {k: os.environ[k] for k in ("MINEMARK_AGL_M", "MINEMARK_LEVEL_GROUND")
+            if os.environ.get(k)}
+
+
+def _operator_agl_override(settings: dict[str, str]) -> float | None:
+    raw = settings.get("MINEMARK_AGL_M")
     if not raw:
         return None
     try:
@@ -213,9 +241,9 @@ def _operator_agl_override() -> float | None:
     return value
 
 
-def _operator_level_ground() -> bool:
+def _operator_level_ground(settings: dict[str, str]) -> bool:
     """Whether the operator states that the ground is level with the take-off point."""
-    raw = os.environ.get("MINEMARK_LEVEL_GROUND", "")
+    raw = settings.get("MINEMARK_LEVEL_GROUND", "")
     if raw not in ("", "0", "1"):
         raise RuntimeError(f"MINEMARK_LEVEL_GROUND must be 1 or 0, got {raw!r}")
     return raw == "1"
@@ -275,8 +303,13 @@ def _extract_geotiff_geo(image_path: str) -> GeoTiffGeo | None:
                           lat, lon, warnings=warnings)
 
 
-def extract_geo(image_path: str) -> ImageGeo | GeoTiffGeo | None:
-    """Read EXIF GPS + camera geometry; return None if the image has no GPS."""
+def extract_geo(image_path: str,
+                settings: dict[str, str] | None = None) -> ImageGeo | GeoTiffGeo | None:
+    """Read EXIF GPS + camera geometry; return None if the image has no GPS.
+
+    ``settings`` are the ``height_settings()`` that applied when the photo was uploaded.
+    """
+    settings = height_settings() if settings is None else settings
     if image_path.lower().endswith((".tif", ".tiff")):
         return _extract_geotiff_geo(image_path)
 
@@ -295,33 +328,33 @@ def extract_geo(image_path: str) -> ImageGeo | GeoTiffGeo | None:
     warnings: list[str] = []
 
     # --- height above ground -------------------------------------------------
-    override = _operator_agl_override()
+    override = _operator_agl_override(settings)
     gps_alt = _rational(gps.get(piexif.GPSIFD.GPSAltitude))
     if override is not None:
         alt, alt_source = override, "operator_override"
     elif xmp.get("RelativeAltitude", 0) > 0:
         alt, alt_source = xmp["RelativeAltitude"], "xmp_relative_altitude"
-        if _operator_level_ground():
+        if _operator_level_ground(settings):
             alt_source = "xmp_relative_altitude_level_ground_confirmed"
         else:
             warnings.append(
                 "Height is measured from the take-off point, not from the ground in the photo. "
                 "If the ground is higher or lower there, positions and sizes are wrong. Set "
                 "MINEMARK_AGL_M to the height above ground, or MINEMARK_LEVEL_GROUND=1 if the "
-                "whole area is level with the take-off point."
+                "whole area is level with the take-off point, then upload the photo again."
             )
     elif gps_alt is not None and gps_alt > 0:
         alt, alt_source = gps_alt, "exif_gps_altitude_above_sea_level"
         warnings.append(
             "Height above ground is unknown: EXIF GPS altitude is measured from sea level, so "
             "marker offsets from the image centre are unreliable. Set MINEMARK_AGL_M to the "
-            "flight height above ground."
+            "flight height above ground, then upload the photo again."
         )
     else:
         alt, alt_source = DEFAULT_ALTITUDE_M, "assumed_default"
         warnings.append(
             f"No altitude in the image: assumed {DEFAULT_ALTITUDE_M:.0f} m above ground. "
-            "Set MINEMARK_AGL_M to the flight height above ground."
+            "Set MINEMARK_AGL_M to the flight height above ground, then upload the photo again."
         )
 
     # --- heading of the image's top edge -------------------------------------
@@ -341,17 +374,19 @@ def extract_geo(image_path: str) -> ImageGeo | GeoTiffGeo | None:
 
     # --- tilt ----------------------------------------------------------------
     pitch, roll = xmp.get("GimbalPitchDegree"), xmp.get("GimbalRollDegree", 0.0)
-    if yaw_source == "xmp_gimbal_yaw":
-        if abs(roll) >= 180 - ROLL_TOLERANCE_DEG:
-            # Mapping flights can report the gimbal as rolled half a turn, with its yaw reversed.
-            # The same direction without the roll: the image's top edge faces the other way.
-            yaw = (yaw + 360) % 360 - 180
-            pitch = None if pitch is None else -180 - pitch
-        elif abs(roll) > ROLL_TOLERANCE_DEG:
-            warnings.append(
-                f"Camera was rolled sideways ({roll:.0f}°), which is not allowed for: markers may "
-                "be rotated about the image centre."
-            )
+    if yaw_source == "xmp_gimbal_yaw" and abs(roll) > 90:
+        # Mapping flights can report the gimbal as rolled half a turn, with its yaw reversed.
+        # Write the same direction without the half turn: the top edge faces the other way.
+        yaw = (yaw + 360) % 360 - 180
+        pitch = None if pitch is None else -180 - pitch
+        roll -= math.copysign(180, roll)
+    if abs(roll) > ROLL_TOLERANCE_DEG:
+        warnings.append(
+            f"Camera was rolled ({xmp['GimbalRollDegree']:.0f}°) in a way that has not been checked "
+            "on real photos: markers may be rotated about the image centre."
+        )
+    if yaw_source != "xmp_gimbal_yaw":
+        roll = 0.0  # it belongs with the gimbal's own yaw
     tilt = None if pitch is None else abs(pitch + 90)
     if tilt is None:
         warnings.append(
@@ -367,6 +402,15 @@ def extract_geo(image_path: str) -> ImageGeo | GeoTiffGeo | None:
 
     # --- ground sample distance ----------------------------------------------
     exif_ifd = exif.get("Exif") or {}
+    taken = tuple(exif_ifd.get(tag) for tag in (piexif.ExifIFD.PixelXDimension,
+                                                piexif.ExifIFD.PixelYDimension))
+    zoom = _rational(exif_ifd.get(piexif.ExifIFD.DigitalZoomRatio)) or 1.0
+    altered = (all(taken) and taken != (w, h)) or zoom > 1
+    if altered:
+        warnings.append(
+            "The photo was cropped, resized, turned or digitally zoomed, so its camera data may no "
+            "longer fit it: positions and sizes may be wrong. Use the original photo."
+        )
     focal_35 = exif_ifd.get(piexif.ExifIFD.FocalLengthIn35mmFilm)
     focal_mm = _rational(exif_ifd.get(piexif.ExifIFD.FocalLength))
     if focal_35:
@@ -383,7 +427,8 @@ def extract_geo(image_path: str) -> ImageGeo | GeoTiffGeo | None:
         )
 
     return ImageGeo(lat=lat, lon=lon, altitude_m=alt, width_px=w, height_px=h, gsd_m=gsd,
-                    yaw_deg=yaw, pitch_deg=-90.0 if pitch is None else pitch, altitude_source=alt_source, yaw_source=yaw_source,
+                    yaw_deg=yaw, pitch_deg=-90.0 if pitch is None else pitch,
+                    roll_deg=roll, altitude_source=alt_source, yaw_source=yaw_source,
                     gsd_source=gsd_source, warnings=warnings,
-                    scale_measured=bool(focal_35) and nadir and alt_source in (
+                    scale_measured=bool(focal_35) and nadir and not altered and alt_source in (
                         "operator_override", "xmp_relative_altitude_level_ground_confirmed"))

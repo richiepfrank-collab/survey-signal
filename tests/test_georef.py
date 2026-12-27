@@ -4,10 +4,13 @@ import math
 import sqlite3
 
 import numpy as np
+import piexif
 import pytest
+from PIL import Image
 from test_pipeline import _gps_jpeg, _image, client, upload_and_wait  # noqa: F401
 
 from backend.georef import EARTH_RADIUS_M, ImageGeo, extract_geo, footprint_bounds
+from backend.imageio import render_preview
 
 LEVEL = {"RelativeAltitude": "+40.00", "GimbalYawDegree": "+30.00", "GimbalPitchDegree": "-90.00"}
 
@@ -45,7 +48,7 @@ def test_flight_tags_are_read_from_dji_and_autel(tmp_path, prefix):
 
 @pytest.mark.parametrize(("yaw", "pitch", "roll"), [
     (30, -90, 0), (30, -80, 0), (-120, -97, 0), (200, -50, 0),
-    (-90.2, -90, 180), (-1.3, -89.9, 180), (50, -80, 180), (50, -80, -180)])
+    (30, -84, 3), (30, -90, 177), (30, -85, -90), (-90.2, -90, 180), (-1.3, -89.9, 180), (50, -80, 180), (50, -80, -180)])
 def test_positions_match_a_full_ray_trace(tmp_path, yaw, pitch, roll):
     geo = extract_geo(str(_gps_jpeg(tmp_path / "a.jpg", xmp={
         "RelativeAltitude": "40", "GimbalYawDegree": yaw, "GimbalPitchDegree": pitch,
@@ -91,13 +94,73 @@ def test_height_above_take_off_is_flagged_until_the_ground_is_confirmed_level(tm
 
 @pytest.mark.parametrize(("change", "says"), [
     ({"GimbalPitchDegree": None}, "tilt is unknown"),
-    ({"GimbalRollDegree": "-90.00"}, "rolled sideways"),
+    ({"GimbalRollDegree": "-90.00"}, "has not been checked"),
+    ({"GimbalYawDegree": None, "FlightYawDegree": "30", "GimbalRollDegree": "180"},
+     "has not been checked"),
     ({"GimbalPitchDegree": "-60.00"}, "tilted 30"),
 ])
 def test_unproven_camera_angles_are_flagged(tmp_path, change, says):
     tags = {k: v for k, v in {**LEVEL, **change}.items() if v is not None}
     geo = extract_geo(str(_gps_jpeg(tmp_path / "a.jpg", xmp=tags)))
     assert geo.quality == "unverified" and any(says in w for w in geo.warnings)
+
+
+@pytest.mark.parametrize(("tag", "value"), [
+    ("PixelXDimension", 800), ("DigitalZoomRatio", (2, 1))])
+def test_cropped_or_zoomed_photos_are_flagged_and_have_no_size(tmp_path, tag, value):
+    path = _gps_jpeg(tmp_path / "a.jpg", xmp=LEVEL)
+    exif = piexif.load(str(path))
+    exif["Exif"].update({piexif.ExifIFD.PixelXDimension: 400, piexif.ExifIFD.PixelYDimension: 300,
+                         piexif.ExifIFD.DigitalZoomRatio: (0, 0)})  # what DJI writes, unzoomed
+    piexif.insert(piexif.dump(exif), str(path))
+    assert extract_geo(str(path)).quality == "approximate"
+    exif["Exif"][getattr(piexif.ExifIFD, tag)] = value
+    piexif.insert(piexif.dump(exif), str(path))
+    geo = extract_geo(str(path))
+    assert geo.quality == "unverified" and "original photo" in geo.warnings[0]
+    assert geo.size_m(0, 0, 9, 9) is None
+
+
+@pytest.mark.parametrize(("yaw", "pitch", "roll"), [
+    (0, -90, 0), (90, -90, 0), (30, -81, 0), (-150, -65, 0), (-90, -84, 180)])
+def test_the_photo_on_the_map_lines_up_with_its_markers(tmp_path, yaw, pitch, roll):
+    path = _gps_jpeg(tmp_path / "a.jpg", xmp={
+        "RelativeAltitude": "40", "GimbalYawDegree": yaw, "GimbalPitchDegree": pitch,
+        "GimbalRollDegree": roll})
+    geo = extract_geo(str(path))
+    (south, west), (north, east) = footprint_bounds(geo)
+    for px, py in ((60, 50), (340, 60), (200, 150), (320, 250)):
+        picture = np.zeros((300, 400, 3), np.uint8)
+        picture[py - 4:py + 5, px - 4:px + 5] = (255, 0, 0)
+        Image.fromarray(picture).save(tmp_path / "dot.png")
+        drawn = np.array(render_preview(str(tmp_path / "dot.png"), outline=geo.outline()))
+        ys, xs = np.nonzero((drawn[..., 0] > 100) & (drawn[..., 3] > 0))
+        lon, lat = geo.pixel_to_lonlat(px + 0.5, py + 0.5)
+        height, width = drawn.shape[:2]
+        assert xs.mean() + 0.5 == pytest.approx((lon - west) / (east - west) * width, abs=1.0)
+        assert ys.mean() + 0.5 == pytest.approx((north - lat) / (north - south) * height, abs=1.0)
+        assert max(width, height) < 3000
+
+
+def test_height_settings_are_those_in_force_at_upload(client, tmp_path, monkeypatch):  # noqa: F811
+    from backend import app as app_module
+
+    monkeypatch.delenv("MINEMARK_LEVEL_GROUND")
+    path = _gps_jpeg(tmp_path / "slope.jpg", xmp=LEVEL)
+    with monkeypatch.context() as held:  # the server stops before the photo is processed
+        held.setattr(app_module, "_start_worker", lambda: None)
+        with path.open("rb") as handle:
+            job = client.post("/api/upload", files={"files": ("slope.jpg", handle)}).json()["jobs"][0]
+    monkeypatch.setenv("MINEMARK_LEVEL_GROUND", "1")  # for the next site
+    level = upload_and_wait(client, path)
+    assert _image(client, job["id"])["geo"]["quality"] == "unverified"
+    assert _image(client, level["id"])["geo"]["quality"] == "approximate"
+
+
+def test_the_report_states_the_camera_pitch(client, tmp_path):  # noqa: F811
+    path = _gps_jpeg(tmp_path / "a.jpg", xmp={**LEVEL, "GimbalPitchDegree": "-84.50"})
+    upload_and_wait(client, path)
+    assert "camera pitch -84.5°" in client.get("/api/export/report").text
 
 
 def test_candidates_near_the_horizon_get_no_position_and_are_reported(client, tmp_path):  # noqa: F811
@@ -116,7 +179,8 @@ def test_candidates_near_the_horizon_get_no_position_and_are_reported(client, tm
     assert "no map position" in client.get("/api/export/kml").text
 
 
-def test_positions_from_an_older_session_are_marked_unverified(tmp_path):
+@pytest.mark.parametrize("version", [3, 4])
+def test_positions_from_an_older_session_are_marked_unverified(tmp_path, version):
     from backend.store import Store
 
     db = tmp_path / "session.sqlite3"
@@ -129,12 +193,19 @@ def test_positions_from_an_older_session_are_marked_unverified(tmp_path):
               "conf": 0.5, "label": "x", "lon": 1.0, "lat": 2.0, "position_quality": quality,
               "extra": {"size_m": 0.12, "found_by": ["main"]}}])
     conn = sqlite3.connect(db)
-    conn.execute("PRAGMA user_version = 4")
+    conn.execute("ALTER TABLE jobs DROP COLUMN settings")
+    if version == 3:
+        conn.execute("ALTER TABLE images DROP COLUMN second_model")
+        conn.execute("ALTER TABLE images DROP COLUMN second_model_sha256")
+    conn.execute("INSERT INTO jobs (id, file, sha256, status, created_utc, updated_utc) "
+                 "VALUES ('j', 'a.jpg', 'ab', 'queued', '', '')")
+    conn.execute(f"PRAGMA user_version = {version}")
     conn.commit()
     conn.close()
 
     for _ in range(2):  # opening it again changes nothing more
         store = Store(db)
+        assert store.job("j")["settings"] == {}  # a photo left in the queue: height unconfirmed
         photo, ortho = store.image("photo")["geo"], store.image("ortho")["geo"]
         assert photo["quality"] == "unverified" and len(photo["warnings"]) == 1
         assert "older version" in photo["warnings"][0] and photo["scale_measured"] is False

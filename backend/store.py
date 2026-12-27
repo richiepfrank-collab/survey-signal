@@ -64,7 +64,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     tiles_skipped INTEGER NOT NULL DEFAULT 0,
     error TEXT,
     created_utc TEXT NOT NULL,
-    updated_utc TEXT NOT NULL
+    updated_utc TEXT NOT NULL,
+    settings TEXT NOT NULL DEFAULT '{}'  -- JSON: the operator's height settings at upload
 );
 """
 
@@ -123,6 +124,8 @@ class Store:
                 _flag_old_photo_positions(conn)
             for statement in _SCHEMA.split(";\n"):  # executescript would commit first
                 conn.execute(statement)
+            if "settings" not in {c["name"] for c in conn.execute("PRAGMA table_info(jobs)")}:
+                conn.execute("ALTER TABLE jobs ADD COLUMN settings TEXT NOT NULL DEFAULT '{}'")
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _connect(self) -> sqlite3.Connection:
@@ -177,11 +180,13 @@ class Store:
         return self.detection(detection_id)
 
     # --- ingest jobs ---------------------------------------------------------
-    def add_job(self, job_id: str, file: str, sha256: str) -> dict:
+    def add_job(self, job_id: str, file: str, sha256: str,
+                settings: dict[str, str] | None = None) -> dict:
         now = _now()
         with closing(self._connect()) as conn, conn:
-            conn.execute("INSERT INTO jobs (id, file, sha256, status, created_utc, updated_utc) "
-                         "VALUES (?, ?, ?, 'queued', ?, ?)", (job_id, file, sha256, now, now))
+            conn.execute("INSERT INTO jobs (id, file, sha256, status, created_utc, updated_utc, "
+                         "settings) VALUES (?, ?, ?, 'queued', ?, ?, ?)",
+                         (job_id, file, sha256, now, now, json.dumps(settings or {})))
         return self.job(job_id)
 
     def claim_next_job(self) -> dict | None:
@@ -218,12 +223,16 @@ class Store:
     def job(self, job_id: str) -> dict | None:
         with closing(self._connect()) as conn:
             row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
-        return dict(row) if row else None
+        return self._job_row(row) if row else None
 
     def jobs(self) -> list[dict]:
         with closing(self._connect()) as conn:
             rows = conn.execute("SELECT * FROM jobs ORDER BY created_utc, rowid").fetchall()
-        return [dict(r) for r in rows]
+        return [self._job_row(r) for r in rows]
+
+    @staticmethod
+    def _job_row(row: sqlite3.Row) -> dict:
+        return {**dict(row), "settings": json.loads(row["settings"])}
 
     # --- reads ---------------------------------------------------------------
     @staticmethod
