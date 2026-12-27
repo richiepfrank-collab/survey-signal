@@ -1,6 +1,6 @@
 [project]
 name = "minemark"
-version = "0.1.0"
+dynamic = ["version"]  # backend/__init__.py
 description = "Open-source aerial threat-signal triage: drone imagery -> AI candidates -> human review -> georeferenced hazard map"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -31,6 +31,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["backend"]
+
+[tool.setuptools.dynamic]
+version = { attr = "backend.__version__" }
 
 [tool.ruff]
 line-length = 100

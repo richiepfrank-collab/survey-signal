@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
-from . import detector, exports, georef, imageio
+from . import __version__, detector, exports, georef, imageio
 from .store import STATUSES, Store
 
 
@@ -35,7 +35,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Survey Signal", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Survey Signal", version=__version__, lifespan=lifespan)
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 FRONTEND = FRONTEND_DIR / "index.html"

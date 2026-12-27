@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from backend import detector
+from backend import __version__, detector
 from backend.detector import Detection, _iou, _merge, _nms
 from backend.exports import to_geojson
 from backend.georef import ImageGeo
@@ -45,6 +45,7 @@ def test_geojson_exports_only_confirmed_by_default():
     gj = to_geojson(dets)
     assert len(gj["features"]) == 1 and gj["features"][0]["properties"]["id"] == "a"
     assert "disclaimer" in gj["properties"]
+    assert gj["properties"]["generator"] == f"Survey Signal v{__version__}"
 
 
 def test_detector_does_not_download_an_unconfigured_model(monkeypatch):

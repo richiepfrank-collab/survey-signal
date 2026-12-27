@@ -860,3 +860,17 @@ no better, so this scene is beyond both rather than a comparison between them.
 - **Consequence for users:** ordinary DJI photos are now "unverified" with sizes unknown until the operator sets the height
   above ground or confirms level ground. That is deliberate.
 - **Known and left:** photos saved in a narrower format than the sensor (16:9 on a Phantom 4 Pro) get a scale about 5% too large.
+
+## 2026-12-26 — Accuracy on the EuroSDR quarry, and v0.1.1 release notes
+
+Rules set before any result was seen. The position code stays as it is in `a62ae4a` for the whole measurement.
+
+- [ ] Photos: Phantom 4 RTK flights with and without RTK, and the P1 flight whose gimbal reports a 180 degree roll. All
+      three are independent of the photos used while fixing. Keep every target seen in every photo read, not a selection.
+- [ ] Find the yellow target discs in crops without using the app's own prediction, and check names against the cards.
+- [ ] Report horizontal error (median, 90th percentile, worst) per flight for: v0.1.0, today's code with level ground
+      confirmed (which is false at this site), and today's code with the true height above each target. The last one separates the
+      effect of slope from everything else.
+- [ ] Report the scale error, because it drives the 4 to 80 cm filter, and whether each photo is flagged by default.
+- [ ] Count targets that could not be found. Independent review of the measurement before publishing numbers.
+- [ ] Draft v0.1.1 release notes and version bump for the user to review. Nothing is published without them.

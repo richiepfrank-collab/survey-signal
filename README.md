@@ -95,7 +95,7 @@ report lists the reason for each unverified image. Slopes within a photo still s
 Use original photos: a cropped, resized or digitally zoomed one is flagged only if its camera data
 shows it. A candidate seen near the horizon gets no map position; every export lists such candidates.
 
-**Sessions from older versions.** Version 0.1.0 and builds before this change ignored camera tilt, and
+**Sessions from older versions.** Version 0.1.0 and development builds before 0.1.1 ignored camera tilt, and
 could mirror markers through the centre of photos from mapping flights that report the camera as rolled by 180°. Photo positions in such
 sessions are kept but marked *unverified*. Process the photos again in a new session to correct them.
 
