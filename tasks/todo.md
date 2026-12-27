@@ -800,3 +800,16 @@ One short run proves little: earlier ones differed by 9 and 15 PFM-1. Fixed befo
 - **Checks:** the SULAND_v2 run reproduces the recorded generic recall (67.8% and 36.2%); boxes and misses were viewed;
   the two blind sorting passes agree on 95% of camera angles and 99% of grounds; ranges are resampled by scene.
 - **Next:** ask the owner of Luca207/original_landmines for a licence; test there at once if granted.
+
+## 2026-12-26 — Test the second detector on MineInsight (Royal Military Academy, Belgium)
+
+- [ ] Track 1 and 2, sequence 1, RGB, from a ground robot: 15 PFM-1 that look like inert originals, dark, mostly hidden by
+      autumn leaves, seen at a slant. CC BY-NC-SA 4.0: test only, images stay out of the repository.
+      **Fixed before any detector ran (2026-12-26), after viewing the pictures and labels:**
+      - Every 30th frame, original size, app tiles. PFM-1 count when the box is at least 20 px and clear of the edge.
+        PFM-1 no. 31 is at most 10 px, so it drops out: 14 mines.
+      - Main figure: for each mine, the share of its sampled frames in which it is found (IoU 0.5), averaged over the 14
+        mines, in the best 1, 2, 5 and 10 proposals per frame. Seed 1 passes if it is ahead at three or more of the four.
+      - Ranges are resampled over mines, since frames repeat them. Also reported: both detectors together at 0.15 against
+        the generic model at the same effort, and the other items (bottles, cans, other mines).
+      - Not a survey: a leaf-covered forest floor near the ground. Low scores for both are expected.
