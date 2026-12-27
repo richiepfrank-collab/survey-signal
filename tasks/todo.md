@@ -827,8 +827,8 @@ no better, so this scene is beyond both rather than a comparison between them.
 - [x] Search for mines and munitions, surveyed DJI photos, plain ground and small objects; check each at its source.
 - [x] Run the app's own position code on the real photos found.
 - [x] Fix the position faults below; measure accuracy on the orchard.
-- [ ] Measure accuracy on EuroSDR (59 points, targets must be clicked).
-- [ ] Count false alarms on dry ground (GeoNadir, Kalahari) for both detectors.
+- [x] Measure accuracy on EuroSDR (59 points, targets must be clicked).
+- [x] Count false alarms on dry ground (GeoNadir, Kalahari) for both detectors (2026-12-27, below).
 - [ ] Ask whether the ROCX 2025 data is out and includes colour drone photos.
 
 **Review (2026-12-26):** results are in `data/README.md`. No new PFM-1 survey, but the first real test of map positions:
@@ -972,15 +972,21 @@ release was at first shown as done, because a pipe hid the failure; fixed.
 
 Rules set before any detector ran on these pictures.
 
-- [ ] **Ground:** open mosaics without known mines, none used in training: GeoNadir 7879 and 8062 (red stony ground, Australia),
+- [x] **Ground:** open mosaics without known mines, none used in training: GeoNadir 7879 and 8062 (red stony ground, Australia),
       577, 587 and 862 to 864 (US desert), and the three Kalahari mosaics. A mosaic that cannot be read is named, not replaced.
-- [ ] **Sample:** 60 windows of 1024 px per mosaic at its own resolution, placed at random with a fixed seed, only where the
+- [x] **Sample:** 60 windows of 1024 px per mosaic at its own resolution, placed at random with a fixed seed, only where the
       whole window has data. Everything in them counts, vehicles and markers too.
-- [ ] **Run:** the app's own detection and size code, 0.15 cut-off, generic model and seed 1.
-- [ ] **Report** per mosaic: candidates per tile and per hectare for the generic model, the second one, and both together, with and
+- [x] **Run:** the app's own detection and size code, 0.15 cut-off, generic model and seed 1.
+- [x] **Report** per mosaic: candidates per tile and per hectare for the generic model, the second one, and both together, with and
       without the 4 to 80 cm filter; share of tiles without any. Ranges by resampling tiles.
-- [ ] **Bar:** with the filter on, both detectors together give at most 2.1 times the candidates of the generic model alone in
+- [x] **Bar:** with the filter on, both detectors together give at most 2.1 times the candidates of the generic model alone in
       at least half of the mosaics. That is the worse of the two DRC images (1.8 and 2.1 times).
-- [ ] Also shown, not part of the bar: the second detector at higher cut-offs, beside the PFM-1 it still finds in the DRC images.
-- [ ] View the strongest candidates and a random sample, and say what they are.
+- [x] Also shown, not part of the bar: the second detector at higher cut-offs, beside the PFM-1 it still finds in the DRC images.
+- [x] View the strongest candidates and a random sample, and say what they are.
 - No mines are here, so this says nothing about finding them.
+
+**Review (2026-12-27):** the bar is missed: two of ten mosaics, five needed. All ten were readable. Results in `models/README.md`.
+- **Checks:** a second count written separately gives the same totals; candidates were viewed for every mosaic; the photo comparison was
+  redone with the app's own merging code and then matches the recorded 68 against 58.
+- **Consequence:** the second detector stays experimental and off by default. Its cut-off stays at 0.15: raising it looked free on the DRC
+  images but loses the gain on unrelated photos.

@@ -2,6 +2,9 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-27 — A setting chosen on the test images needs other images.** Raising the second detector's cut-off to 0.30 looked
+  free on the DRC images. On photos from another source it lost the gain. Rule: before recommending a setting found by looking
+  at results, try it on data from a source that had no part in training or in the choice.
 - **2026-12-27 — One good example is not the range.** The lens fix was built on one drone's calibration and refused another
   drone of the same model. The second photo had been on disk all along. Rule: before trusting a check that rejects input,
   run it over every real file at hand and explain each rejection.

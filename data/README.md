@@ -81,7 +81,8 @@ opened at its source and a sample read. **Still no open, labelled drone survey w
 | [Iuvanum theatre, Italy](https://zenodo.org/records/17431997) | DJI Mini 4 Pro, about 22 m up; targets surveyed to about 1 cm | CC BY 4.0 | One 6.4 GB archive; stepped ground |
 | [Helenenschacht](https://github.com/OpenDroneMap/odm_data_helenenschacht) | Autel, RTK, 50 m; target pixels already listed for 35 photos | GPL-3.0 | Tilted 10 degrees |
 
-**Ground without mines**, to count false alarms and as empty backgrounds:
+**Ground without mines**, to count false alarms and as empty backgrounds. The first two were used for that on 2026-12-27
+(`models/README.md`), so do not train on them:
 
 | Source | Content | Licence | Limits |
 |---|---|---|---|

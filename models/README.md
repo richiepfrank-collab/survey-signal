@@ -570,6 +570,52 @@ hidden, seen at a slant; 237 frames, 115 views of a mine, median 39 px. Rules we
 
 Limits: a slanted view from near the ground, one forest and one day, and only 14 mines.
 
+### False alarms on dry ground (2026-12-27): the second detector adds two or three per tile
+
+Ten open mosaics without known mines, none used in training (`data/README.md`): 60 random windows of 1024 px each, at their own
+resolution, app detection and size code, 0.15 cut-off. Rules were written before the run (`tasks/todo.md`). Cells are
+generic / generic plus seed 1. A tile covers 11 to 72 m² here, so counts per hectare depend heavily on resolution.
+
+| Mosaic | mm per pixel | Per tile, no filter | Per tile, 4 to 80 cm | Per hectare, 4 to 80 cm | Both against generic (95% range) | Empty tiles of 60 |
+|---|---|---|---|---|---|---|
+| Australia, red stones (7879) | 3.3 | 3.5 / 9.1 | 1.8 / 7.4 | 1,606 / 6,618 | 4.1 (3.0 to 6.2) | 28 / 2 |
+| Australia, stones and bushes (8062) | 5.4 | 20.5 / 26.3 | 12.7 / 18.5 | 4,115 / 5,974 | 1.5 (1.3 to 1.6) | 3 / 0 |
+| US desert (577) | 6.6 | 3.1 / 3.6 | 0.5 / 1.0 | 101 / 212 | 2.1 (1.6 to 3.3) | 46 / 28 |
+| US dry clay (587) | 6.7 | 6.2 / 7.4 | 4.4 / 5.5 | 941 / 1,191 | 1.3 (1.2 to 1.5) | 14 / 7 |
+| US desert (862) | 8.3 | 2.4 / 4.6 | 0.2 / 2.4 | 33 / 333 | 10.2 (5.6 to 30.2) | 52 / 9 |
+| US desert (863) | 4.5 | 1.8 / 4.4 | 0.2 / 2.9 | 93 / 1,332 | 14.3 (9.0 to 30.0) | 50 / 9 |
+| US desert, stony (864) | 6.1 | 2.7 / 5.2 | 0.8 / 3.2 | 190 / 823 | 4.3 (3.0 to 7.9) | 44 / 9 |
+| Kalahari 1 | 6.2 | 2.2 / 3.8 | 0.6 / 2.1 | 142 / 537 | 3.8 (2.4 to 10.1) | 47 / 13 |
+| Kalahari 2 | 5.8 | 2.5 / 4.9 | 0.9 / 3.3 | 245 / 931 | 3.8 (2.5 to 8.4) | 40 / 14 |
+| Kalahari 3 | 6.1 | 2.8 / 4.5 | 0.8 / 2.5 | 206 / 640 | 3.1 (2.1 to 6.9) | 45 / 12 |
+
+- **The limit set beforehand is missed.** Both detectors together were to give at most 2.1 times the generic model's candidates, as
+  in the DRC images, on at least five of the ten mosaics. They do on two; 577 misses narrowly (2.11).
+- **In candidates to review:** seed 1 adds 0.5 to 5.8 per tile, 2.3 at the median. The highest ratios come where the generic
+  model marks almost nothing (0.2 per tile), so the ratio alone overstates the cost there.
+- **Quiet ground stops being quiet:** on seven of the ten the generic model leaves 40 or more of 60 tiles empty; with seed 1
+  only 9 to 28 of those tiles stay empty.
+- **What they mark** (strongest and random candidates viewed): seed 1 marks pale stones with a shadow, dung, twigs, yellow flowers and
+  patches of bare ground; the generic model marks small bushes, dead wood, stone piles, survey markers and people. Some marks are smears
+  and hard edges made by the stitching. None looked like a mine; a 23 cm piece of green plastic came closest.
+
+**A higher cut-off for seed 1 alone is not a free fix.** Generic model at 0.15 plus seed 1 at the cut-off shown. This was tried after
+seeing the counts above, first on the DRC images, then on the thesis photos, which come from another source:
+
+| Seed 1 cut-off | Added per tile, dry ground, median | DRC 3-1 / 19-1, 4 to 80 cm: PFM-1 of 18 / 10 | Thesis photos, 30 / 43 px: PFM-1 of 135 | Generic alone, same effort, 30 / 43 px |
+|---|---|---|---|---|
+| off | 0 | 2 / 4 | 39 / 53 | 39 / 53 |
+| 0.30 | 0.2 | 14 / 9 | 40 / 59 | 40 / 54 |
+| 0.20 | 1.0 | 15 / 9 | 50 / 63 | 45 / 56 |
+| 0.15 (the app) | 2.3 | 16 / 9 | 60 / 68 | 48 / 58 |
+
+At 0.30 the DRC images lose little, but on the unrelated photos the gain is gone at 30 px. The DRC mines come from the group that
+supplied the training photos, which may be why seed 1 is surer of them. The cut-off stays at 0.15.
+
+Limits: no mines here, so the mosaics say nothing about finding them; a PFM-1 would be only 14 to 37 px long at these resolutions.
+That the ground holds no mines rests on where it is, not on a check. Five of the ten places are in the US. Ranges resample tiles
+within a mosaic, not places.
+
 ## Fine-tuned model (2026-12-25): do not use
 
 > Trained with the loss fault described above, found on 2026-12-26. The fault does not explain its
