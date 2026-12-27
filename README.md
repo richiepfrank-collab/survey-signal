@@ -60,7 +60,7 @@ detector found each candidate, what each one called it, and which images the sec
 and always mark the second as experimental. On resized phone photos of mines from other sources it
 helped where mines were small in the picture (about 20 to 43 pixels long), not where they were
 larger, and showed no clear gain on grass at that size. Neither detector found dark mines part hidden by autumn leaves:
-of 115 views, the two together found 5. It has not been tested on a drone survey from another source. The two detectors' confidence values are not comparable. If the second model is configured
+of 115 views, the two together found 5. How well it works on a drone survey from another source is not established, so do not assume that it does. The two detectors' confidence values are not comparable. If the second model is configured
 but cannot be loaded, uploads are refused; it is never skipped silently. Results, limits, and the
 checksum of the model tested are in [models/README.md](models/README.md); its weights are not
 published.

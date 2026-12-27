@@ -829,7 +829,7 @@ no better, so this scene is beyond both rather than a comparison between them.
 - [x] Fix the position faults below; measure accuracy on the orchard.
 - [x] Measure accuracy on EuroSDR (59 points, targets must be clicked).
 - [x] Count false alarms on dry ground (GeoNadir, Kalahari) for both detectors (2026-12-27, below).
-- [ ] Ask whether the ROCX 2025 data is out and includes colour drone photos. Enquiry drafted on 2026-12-27; the user sends it.
+- [x] Ask whether the ROCX 2025 data is out and includes colour drone photos. It is: the user found it on 2026-12-27 (below).
 
 **Review (2026-12-26):** results are in `data/README.md`. No new PFM-1 survey, but the first real test of map positions:
 - DJI photos are read without warnings, with plausible height, heading and scale (EuroSDR, pistachio orchard).
@@ -1041,3 +1041,9 @@ Looked at before these rules: crops round the points of regions 2 and 4, to chec
       candidates in the field.
 - [ ] Also shown, whatever the outcome: colour, cover, region, the five other munitions, the eleven pieces of litter, seeds 2 and 3,
       the three dry-ground runs, and the strongest false alarms viewed. Seed 1 is judged; no model is chosen on this field.
+
+**On hold (2026-12-27):** the user decided that nothing about the outcome is published until the data's owners answer about terms. Do not add
+results, pictures, positions or labels from ROCX 2025 to this repository, a pull request or a release before that.
+
+- [ ] The user sends the question about terms (email drafted).
+- [ ] After the answer: publish the result as the terms allow, good or bad.
