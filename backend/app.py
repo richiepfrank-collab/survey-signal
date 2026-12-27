@@ -115,7 +115,8 @@ def upload(files: list[UploadFile] = File(...)):  # noqa: B008 - FastAPI idiom
             while chunk := f.file.read(1 << 20):
                 digest.update(chunk)
                 out.write(chunk)
-        jobs.append(STORE.add_job(image_id, dest.name, digest.hexdigest()))
+        jobs.append(STORE.add_job(image_id, dest.name, digest.hexdigest(),
+                                  georef.height_settings()))
     _start_worker()
     return {"jobs": jobs}
 
@@ -129,7 +130,7 @@ def jobs():
 def _process(store: Store, job: dict) -> None:
     """Georeference and detect one uploaded image, then store it with its proposals."""
     path = store.path.parent / "images" / job["file"]  # the job's own session directory
-    geo = georef.extract_geo(str(path))
+    geo = georef.extract_geo(str(path), job["settings"])
     last_write = 0.0
 
     def progress(done: int, total: int, skipped: int) -> None:
@@ -142,9 +143,9 @@ def _process(store: Store, job: dict) -> None:
     for d in detector.detect_image(str(path), progress=progress):
         d.id = uuid.uuid4().hex[:8]
         if geo:
-            d.lon, d.lat = geo.pixel_to_lonlat(d.cx, d.cy)
+            d.lon, d.lat = geo.pixel_to_lonlat(d.cx, d.cy) or (None, None)
             # Longer side on the ground; None when the scale rests on an assumption.
-            d.extra["size_m"] = geo.size_m(d.x2 - d.x1, d.y2 - d.y1)
+            d.extra["size_m"] = geo.size_m(d.x1, d.y1, d.x2, d.y2)
         rows.append({**asdict(d), "image": job["file"], "image_id": job["id"],
                      "position_quality": geo.quality if geo else None})
     model, second = detector.model_identity(), detector.second_model_identity() or {}
@@ -270,8 +271,9 @@ def image_preview(image_id: str):
         return JSONResponse({"error": "not found"}, status_code=404)
     cached = PREVIEW_DIR / f"{image_id}.png"
     if not cached.exists():
-        yaw = (meta["geo"] or {}).get("yaw_deg") or 0.0
-        preview = imageio.render_preview(str(IMG_DIR / meta["file"]), rotate_cw_deg=yaw)
+        geo = meta["geo"] or {}
+        preview = imageio.render_preview(str(IMG_DIR / meta["file"]), outline=geo.get("outline"),
+                                         rotate_cw_deg=geo.get("yaw_deg") or 0.0)
         partial = cached.with_suffix(".partial")
         preview.save(partial, format="PNG")
         partial.replace(cached)

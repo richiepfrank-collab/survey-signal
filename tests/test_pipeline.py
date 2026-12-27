@@ -79,7 +79,7 @@ def test_geotiff_reader_reads_a_bounded_window(tmp_path):
 
 # --- EXIF footprint georeferencing -------------------------------------------
 
-def _gps_jpeg(path, *, gps_alt_m=1500, focal_35=24, xmp=None, size=(400, 300)):
+def _gps_jpeg(path, *, gps_alt_m=1500, focal_35=24, xmp=None, size=(400, 300), prefix="drone-dji"):
     """Write a JPEG with EXIF GPS (13.5 N, 104.9 E) and an optional DJI-style XMP packet."""
     import piexif
     from PIL import Image
@@ -98,7 +98,7 @@ def _gps_jpeg(path, *, gps_alt_m=1500, focal_35=24, xmp=None, size=(400, 300)):
         exif["Exif"][piexif.ExifIFD.FocalLengthIn35mmFilm] = focal_35
     Image.new("RGB", size, (90, 120, 60)).save(path, format="JPEG", exif=piexif.dump(exif))
     if xmp:
-        attrs = " ".join(f'drone-dji:{k}="{v}"' for k, v in xmp.items())
+        attrs = " ".join(f'{prefix}:{k}="{v}"' for k, v in xmp.items())
         packet = (b"http://ns.adobe.com/xap/1.0/\x00<x:xmpmeta><rdf:Description "
                   + attrs.encode() + b"/></x:xmpmeta>")
         raw = path.read_bytes()
@@ -127,10 +127,12 @@ def test_relative_altitude_and_yaw_come_from_xmp(tmp_path, monkeypatch):
     from backend import georef
 
     monkeypatch.delenv("MINEMARK_AGL_M", raising=False)
+    monkeypatch.setenv("MINEMARK_LEVEL_GROUND", "1")
     path = _gps_jpeg(tmp_path / "dji.jpg", gps_alt_m=1500, xmp={
         "RelativeAltitude": "+40.00", "GimbalYawDegree": "-90.00", "GimbalPitchDegree": "-90.00"})
     geo = georef.extract_geo(str(path))
-    assert geo.altitude_m == 40 and geo.altitude_source == "xmp_relative_altitude"
+    assert geo.altitude_m == 40
+    assert geo.altitude_source == "xmp_relative_altitude_level_ground_confirmed"
     assert geo.yaw_deg == -90 and geo.yaw_source == "xmp_gimbal_yaw"
     assert geo.warnings == [] and geo.quality == "approximate"
     # 24 mm equivalent at 40 m: the frame diagonal covers 40 * 43.2666 / 24 m of ground.
@@ -145,7 +147,7 @@ def test_sea_level_gps_altitude_is_flagged_not_trusted(tmp_path, monkeypatch):
     geo = georef.extract_geo(str(path))
     assert geo.altitude_source == "exif_gps_altitude_above_sea_level"
     assert geo.yaw_source == "assumed_north_up"
-    assert geo.quality == "unverified" and len(geo.warnings) == 2
+    assert geo.quality == "unverified" and len(geo.warnings) == 3  # height, heading, tilt
 
     monkeypatch.setenv("MINEMARK_AGL_M", "35")
     geo = georef.extract_geo(str(path))
@@ -159,7 +161,7 @@ def test_oblique_gimbal_pitch_is_flagged(tmp_path, monkeypatch):
     path = _gps_jpeg(tmp_path / "oblique.jpg", xmp={
         "RelativeAltitude": "+40.00", "GimbalYawDegree": "10.0", "GimbalPitchDegree": "-45.00"})
     geo = georef.extract_geo(str(path))
-    assert geo.quality == "unverified" and "straight down" in geo.warnings[0]
+    assert geo.quality == "unverified" and "straight down" in geo.warnings[-1]
 
 
 def test_footprint_bounds_enclose_a_rotated_frame():
@@ -213,6 +215,7 @@ def client(tmp_path, monkeypatch):
     from backend import app as app_module
 
     monkeypatch.delenv("MINEMARK_AGL_M", raising=False)
+    monkeypatch.setenv("MINEMARK_LEVEL_GROUND", "1")
     monkeypatch.delenv("MINEMARK_BASEMAP_URL", raising=False)
     monkeypatch.setattr(detector, "SECOND_MODEL_PATH", None)
     monkeypatch.setattr(detector, "get_model", lambda: None)
@@ -783,7 +786,7 @@ def test_geotiff_scale_is_measured_on_the_ground_in_any_crs(tmp_path, crs, origi
         dst.write(np.zeros((3, 20, 20), dtype=np.uint8))
     geo = extract_geo(str(path))
     assert (geo.gsd_m, geo.gsd_y_m) == pytest.approx(expected, rel=2e-3)
-    assert geo.size_m(10, 2) == pytest.approx(max(10 * expected[0], 2 * expected[1]), rel=2e-3)
+    assert geo.size_m(0, 0, 10, 2) == pytest.approx(max(10 * expected[0], 2 * expected[1]), rel=2e-3)
     assert geo.describe()["quality"] == "georeferenced"
 
 
@@ -791,18 +794,21 @@ def test_photo_size_is_reported_only_when_the_scale_was_measured(tmp_path, monke
     from backend.georef import extract_geo
 
     monkeypatch.delenv("MINEMARK_AGL_M", raising=False)
+    monkeypatch.setenv("MINEMARK_LEVEL_GROUND", "1")
     height = {"RelativeAltitude": "+40.00", "GimbalPitchDegree": "-90.00"}
     known = extract_geo(str(_gps_jpeg(tmp_path / "a.jpg", xmp=height)))  # heading unknown: no matter
-    assert known.size_m(3, 2) == pytest.approx(3 * 40 * 43.2666 / (24 * 500))
+    assert known.size_m(200, 150, 203, 152) == pytest.approx(3 * 40 * 43.2666 / (24 * 500))
     for name, options in {
         "sea-level.jpg": {"xmp": {"GimbalPitchDegree": "-90.00"}},
         "no-pitch.jpg": {"xmp": {"RelativeAltitude": "+40.00"}},
         "no-lens.jpg": {"xmp": height, "focal_35": None},
         "oblique.jpg": {"xmp": {**height, "GimbalPitchDegree": "-45.00"}},
     }.items():
-        assert extract_geo(str(_gps_jpeg(tmp_path / name, **options))).size_m(3, 2) is None, name
+        assert extract_geo(str(_gps_jpeg(tmp_path / name, **options))).size_m(0, 0, 3, 2) is None, name
+    monkeypatch.delenv("MINEMARK_LEVEL_GROUND")  # above take-off is not above ground
+    assert extract_geo(str(tmp_path / "a.jpg")).size_m(0, 0, 3, 2) is None
     monkeypatch.setenv("MINEMARK_AGL_M", "20")
-    assert extract_geo(str(tmp_path / "sea-level.jpg")).size_m(3, 2) is not None
+    assert extract_geo(str(tmp_path / "sea-level.jpg")).size_m(0, 0, 3, 2) is not None
 
 
 @pytest.mark.parametrize(("crs", "origin", "pixel"), [

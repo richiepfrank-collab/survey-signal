@@ -69,8 +69,8 @@ published.
 the ground. It is off by default and only affects the review list. Larger ordnance exists, so the
 header always counts what is hidden. Reviewed candidates and those of unknown size always stay
 visible. Size is known for GeoTIFFs whose coordinates fit their coordinate system, and for photos
-only when the height above ground, the lens, and a camera angle pointing straight down (DJI XMP
-`GimbalPitchDegree`) are all recorded.
+only when the lens and a camera within 10° of straight down are recorded and the height above ground
+is known: set `MINEMARK_AGL_M` or `MINEMARK_LEVEL_GROUND=1` (see below).
 
 ## Positions, sessions, and offline use
 
@@ -80,15 +80,24 @@ input came from:
 
 | Input | Preferred source | Fallback (flagged as *unverified*) |
 |---|---|---|
-| Height above ground | `MINEMARK_AGL_M`, then DJI XMP `RelativeAltitude` | EXIF GPS altitude, which is height above **sea level** |
+| Height above ground | `MINEMARK_AGL_M`, or XMP `RelativeAltitude` with `MINEMARK_LEVEL_GROUND=1` | `RelativeAltitude` alone, which is height above the **take-off point**; then EXIF GPS altitude, which is height above **sea level** |
+| Camera tilt | XMP gimbal pitch, up to 10° from straight down | larger tilts, which are allowed for but less certain; without a pitch, assumed straight down |
 | Camera heading | XMP gimbal/flight yaw, then EXIF `GPSImgDirection` | assumed north-up |
 | Lens field of view | EXIF 35 mm-equivalent focal length | assumed 13.2 mm sensor width |
 
-If your imagery has no relative altitude, set the flight height yourself, for example
-`MINEMARK_AGL_M=40 minemark serve`. Every detection carries a `position_quality` of
+XMP tags are read from DJI and Autel photos. Set the height above ground yourself where you know it, for
+example `MINEMARK_AGL_M=40 minemark serve`. If the whole area is level with the take-off point, set
+`MINEMARK_LEVEL_GROUND=1` instead. Both apply to photos uploaded afterwards. Without either, photo
+positions are *unverified* and sizes unknown, so the size filter hides nothing: on a real glacier slope, height above take-off made the ground look
+about three times finer than it was. Every detection carries a `position_quality` of
 `georeferenced`, `approximate`, or `unverified` in the UI, GeoJSON, KML, and report, and the
-report lists the reason for each unverified image. `RelativeAltitude` is height above the
-take-off point, so sloping ground still shifts markers.
+report lists the reason for each unverified image. Slopes within a photo still shift markers.
+Use original photos: a cropped, resized or digitally zoomed one is flagged only if its camera data
+shows it. A candidate seen near the horizon gets no map position; every export lists such candidates.
+
+**Sessions from older versions.** Version 0.1.0 and builds before this change ignored camera tilt, and
+could mirror markers through the centre of photos from mapping flights that report the camera as rolled by 180°. Photo positions in such
+sessions are kept but marked *unverified*. Process the photos again in a new session to correct them.
 
 **Sessions and audit trail.** Imagery, detections, and review decisions are stored in
 `minemark_session/session.sqlite3` and survive a restart. Every confirm/reject/unsure is

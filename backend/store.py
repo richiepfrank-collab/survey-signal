@@ -12,7 +12,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 STATUSES = ("pending", "confirmed", "rejected", "unsure")
 JOB_STATUSES = ("queued", "running", "done", "failed")
 
@@ -64,7 +64,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     tiles_skipped INTEGER NOT NULL DEFAULT 0,
     error TEXT,
     created_utc TEXT NOT NULL,
-    updated_utc TEXT NOT NULL
+    updated_utc TEXT NOT NULL,
+    settings TEXT NOT NULL DEFAULT '{}'  -- JSON: the operator's height settings at upload
 );
 """
 
@@ -74,6 +75,32 @@ _DETECTION_COLUMNS = ("id", "image_id", "image", "x1", "y1", "x2", "y2", "conf",
 
 def _now() -> str:
     return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
+
+
+_OLD_POSITION_WARNING = (
+    "Positioned by an older version of Survey Signal, which could put markers on the wrong side of "
+    "the photo. Check them against the photo, or process it again in a new session.")
+
+
+def _flag_old_photo_positions(conn: sqlite3.Connection) -> None:
+    """Mark photo positions from before schema 5 as unverified, and their sizes as unknown.
+
+    That code ignored camera tilt and roll, and trusted height above take-off. The stored
+    positions are kept, because reviewers have seen them, but nothing may call them measured.
+    """
+    for row in conn.execute("SELECT id, geo FROM images WHERE geo IS NOT NULL").fetchall():
+        geo = json.loads(row["geo"])
+        if not geo or geo.get("method") != "exif_footprint":
+            continue
+        geo["warnings"] = [_OLD_POSITION_WARNING, *geo.get("warnings", [])]
+        geo.update(quality="unverified", scale_measured=False)
+        conn.execute("UPDATE images SET geo = ? WHERE id = ?", (json.dumps(geo), row["id"]))
+        for d in conn.execute("SELECT id, extra FROM detections WHERE image_id = ?",
+                              (row["id"],)).fetchall():
+            extra = {**json.loads(d["extra"]), "size_m": None}
+            conn.execute("UPDATE detections SET position_quality = "
+                         "CASE WHEN lon IS NULL THEN position_quality ELSE 'unverified' END, "
+                         "extra = ? WHERE id = ?", (json.dumps(extra), d["id"]))
 
 
 class Store:
@@ -93,8 +120,12 @@ class Store:
             if 1 <= found <= 3:  # sessions from before the second detector: it was off
                 conn.execute("ALTER TABLE images ADD COLUMN second_model TEXT")
                 conn.execute("ALTER TABLE images ADD COLUMN second_model_sha256 TEXT")
+            if 1 <= found <= 4:
+                _flag_old_photo_positions(conn)
             for statement in _SCHEMA.split(";\n"):  # executescript would commit first
                 conn.execute(statement)
+            if "settings" not in {c["name"] for c in conn.execute("PRAGMA table_info(jobs)")}:
+                conn.execute("ALTER TABLE jobs ADD COLUMN settings TEXT NOT NULL DEFAULT '{}'")
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _connect(self) -> sqlite3.Connection:
@@ -149,11 +180,13 @@ class Store:
         return self.detection(detection_id)
 
     # --- ingest jobs ---------------------------------------------------------
-    def add_job(self, job_id: str, file: str, sha256: str) -> dict:
+    def add_job(self, job_id: str, file: str, sha256: str,
+                settings: dict[str, str] | None = None) -> dict:
         now = _now()
         with closing(self._connect()) as conn, conn:
-            conn.execute("INSERT INTO jobs (id, file, sha256, status, created_utc, updated_utc) "
-                         "VALUES (?, ?, ?, 'queued', ?, ?)", (job_id, file, sha256, now, now))
+            conn.execute("INSERT INTO jobs (id, file, sha256, status, created_utc, updated_utc, "
+                         "settings) VALUES (?, ?, ?, 'queued', ?, ?, ?)",
+                         (job_id, file, sha256, now, now, json.dumps(settings or {})))
         return self.job(job_id)
 
     def claim_next_job(self) -> dict | None:
@@ -190,12 +223,16 @@ class Store:
     def job(self, job_id: str) -> dict | None:
         with closing(self._connect()) as conn:
             row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
-        return dict(row) if row else None
+        return self._job_row(row) if row else None
 
     def jobs(self) -> list[dict]:
         with closing(self._connect()) as conn:
             rows = conn.execute("SELECT * FROM jobs ORDER BY created_utc, rowid").fetchall()
-        return [dict(r) for r in rows]
+        return [self._job_row(r) for r in rows]
+
+    @staticmethod
+    def _job_row(row: sqlite3.Row) -> dict:
+        return {**dict(row), "settings": json.loads(row["settings"])}
 
     # --- reads ---------------------------------------------------------------
     @staticmethod

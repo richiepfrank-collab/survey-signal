@@ -821,3 +821,42 @@ no better, so this scene is beyond both rather than a comparison between them.
 - **Checks:** proposals and labels were viewed together; a looser match and leaving out tile-sized boxes do not change
   the conclusion; the final frames were measured before the run (median 39 px).
 - **Consequence:** the second detector stays experimental and off. Hidden mines among leaves are a stated limit.
+
+## 2026-12-26 — Search for other open drone surveys
+
+- [x] Search for mines and munitions, surveyed DJI photos, plain ground and small objects; check each at its source.
+- [x] Run the app's own position code on the real photos found.
+- [x] Fix the position faults below; measure accuracy on the orchard.
+- [ ] Measure accuracy on EuroSDR (59 points, targets must be clicked).
+- [ ] Count false alarms on dry ground (GeoNadir, Kalahari) for both detectors.
+- [ ] Ask whether the ROCX 2025 data is out and includes colour drone photos.
+
+**Review (2026-12-26):** results are in `data/README.md`. No new PFM-1 survey, but the first real test of map positions:
+- DJI photos are read without warnings, with plausible height, heading and scale (EuroSDR, pistachio orchard).
+- **Autel photos:** height and heading are stored under `drone:`, and the app reads only `drone-dji:`. It falls back to
+  height above sea level. Over 35 listed targets the median error is 110 m, at most 197 m. It does warn and marks them unverified.
+- **Tilt:** with those tags read, the median error is still 8.3 m, because a camera tilted 10 degrees counts as straight down
+  and gives no warning.
+- **Slopes:** the app uses height above take-off as height above ground and gives no warning. The size of the error was
+  not measured yet at this point (see the next section). It also changes the size estimate, so the 4 to 80 cm filter could hide real mines on sloping ground.
+
+## 2026-12-26 — Fix photo positions on real drone photos
+
+- [x] Read Autel tags; allow for tilt; stop trusting height above take-off as height above ground.
+- [x] **Found while fixing:** some mapping flights report the gimbal as rolled 180 degrees with its heading reversed
+      (Mavic 3E and Matrice P1 photos here). The app ignored it and mirrored every marker through the photo centre.
+- [x] Check the fix on real photos and by independent review; open a pull request.
+
+**Review (2026-12-26):**
+- **How the last two were settled:** matching the ground between consecutive Mavic 3E photos gives the true direction and
+  scale. The top edge faced 88 degrees where the app used -90, and a pixel covered about 16 mm where it used 5 to 6 mm.
+- **Autel, 35 surveyed targets:** median error 110 m before, 0.7 m after (at most 1.2 m), with level ground confirmed.
+- **DJI with ordinary GPS, orchard:** 10 sightings of 5 targets are 0.3 to 4.1 m off, median about 3 m, read by eye from
+  crops. These photos were straight down, so the fix does not change them.
+- **Two reviewers** checked the geometry against their own derivation (1,775 random pixels agree) and found six more
+  problems, now fixed with tests: the map picture did not follow the tilt, cropped or zoomed photos were not flagged,
+  a roll was ignored without a gimbal heading and below 3 degrees, height settings were read when a queued photo was
+  processed and not when it was uploaded, and two texts were wrong.
+- **Consequence for users:** ordinary DJI photos are now "unverified" with sizes unknown until the operator sets the height
+  above ground or confirms level ground. That is deliberate.
+- **Known and left:** photos saved in a narrower format than the sensor (16:9 on a Phantom 4 Pro) get a scale about 5% too large.

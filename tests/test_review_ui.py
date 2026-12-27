@@ -26,6 +26,7 @@ def server(tmp_path, monkeypatch):
     from backend import app as app_module
 
     monkeypatch.delenv("MINEMARK_AGL_M", raising=False)
+    monkeypatch.setenv("MINEMARK_LEVEL_GROUND", "1")
     monkeypatch.delenv("MINEMARK_BASEMAP_URL", raising=False)
     confs = [0.9, 0.4]
     monkeypatch.setattr(detector, "SECOND_MODEL_PATH", None)
@@ -288,6 +289,25 @@ def test_no_false_all_reviewed_message_while_the_list_is_still_loading(server, p
         el.value = 0.2; el.dispatchEvent(new Event('input', {bubbles: true}));
         document.dispatchEvent(new KeyboardEvent('keydown', {key: 'p'})); }""")
     assert _selected_conf(page) == "0.40"  # found at once, not reported as finished
+
+
+def test_size_filter_hides_nothing_when_height_is_only_above_take_off(
+        server, page, tmp_path, monkeypatch):
+    base, api, _upload = server
+    monkeypatch.delenv("MINEMARK_LEVEL_GROUND")
+    # Read as height above ground, this box would be 288 cm and hidden. On a slope it may be a mine.
+    monkeypatch.setattr(detector, "detect_image", lambda path, progress=None: [
+        Detection(150, 100, 170, 120, conf=0.8, label="object")])
+    upload_and_wait(api, _gps_jpeg(tmp_path / "slope.jpg", xmp={
+        "RelativeAltitude": "+40.00", "GimbalYawDegree": "0.00", "GimbalPitchDegree": "-90.00"}))
+    page.goto(base)
+    page.wait_for_function("document.getElementById('counts').textContent.includes('pending: 1')")
+    page.check("#sizeFilter")
+    page.wait_for_function("document.getElementById('hidden').textContent.includes('unknown size')")
+    page.keyboard.press("ArrowRight")
+    assert _selected_conf(page) == "0.80" and "size unknown" in page.text_content("#meta")
+    assert "take-off point" in page.text_content("body")
+    assert "(unverified position)" in page.text_content("#meta")
 
 
 def test_a_decision_saved_during_a_refresh_stays_on_the_map(server, page, tmp_path, monkeypatch):

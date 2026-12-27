@@ -67,6 +67,43 @@ Every PFM-1 the second detector was trained on came from one research group, so 
 
 Roboflow, Kaggle, figshare, Mendeley, OSTI and dataset indexes were blocked, so more may exist there.
 
+## Other open drone surveys (searched 2026-12-26)
+
+A wider search: any mine or munition, real photos with surveyed points, plain ground, and small objects. Each entry was
+opened at its source and a sample read. **Still no open, labelled drone survey with PFM-1 from an unrelated group.**
+
+**Real drone photos with surveyed ground points**, to check map positions (none has mines):
+
+| Source | Content | Licence | Limits |
+|---|---|---|---|
+| [EuroSDR benchmark, Wards Hill Quarry](https://zenodo.org/records/10059050) | DJI Phantom 4 RTK, with and without RTK, about 55 m up; 59 surveyed points. **Most thorough** | CC BY 4.0 | Targets must be clicked by hand; labels in the coordinate sheet are one row off; uneven ground |
+| [Pistachio orchard, Spain](https://zenodo.org/records/7271542) | DJI, ordinary GPS, 86 photos straight down, 55 m; 5 points on near-flat ground | CC BY 4.0 | Targets must be clicked; survey accuracy not stated |
+| [Iuvanum theatre, Italy](https://zenodo.org/records/17431997) | DJI Mini 4 Pro, about 22 m up; targets surveyed to about 1 cm | CC BY 4.0 | One 6.4 GB archive; stepped ground |
+| [Helenenschacht](https://github.com/OpenDroneMap/odm_data_helenenschacht) | Autel, RTK, 50 m; target pixels already listed for 35 photos | GPL-3.0 | Tilted 10 degrees |
+
+**Ground without mines**, to count false alarms and as empty backgrounds:
+
+| Source | Content | Licence | Limits |
+|---|---|---|---|
+| [GeoNadir open collection](https://registry.opendata.aws/geonadir-fair-data/) | 8,356 surveys. Useful: 7879 and 8062 (red stony ground, Australia, 5 to 6 mm per pixel); 862 to 864, 577 and 587 (US desert, about 8.5 mm) | CC BY 4.0 | Vehicles, fences and markers to mask; few other dry sites this fine |
+| [Kalahari, Botswana](https://zenodo.org/records/16874171) | Three mosaics of sand, dry grass and scrub, about 6 mm | CC BY 4.0 | Mosaics only |
+| [Swiss river gravel](https://zenodo.org/records/6415047) | 762 photos, about 1.5 mm | CC BY 4.0 | Three places; rounded wet stones |
+| [Nima, Tibet](https://zenodo.org/records/4899184) | Dry gravel fan, 7.7 mm | CC BY 4.0 | Mosaic only; two vehicles |
+
+**Small objects**, for training: [PlasticObs+](https://zenodo.org/records/15126023) (CC BY 4.0) has 9,027 boxes on real litter
+in 661 pictures at 2 mm per pixel, mostly 5 to 40 cm long, on grass, stubble and soil. One festival site.
+
+**Mines and munitions:** little is usable.
+
+| Source | Content | Licence | Limits |
+|---|---|---|---|
+| [Penn student flights](https://github.com/pranavgupta55/5810FinalProject/tree/main/realTesting) | Drone video at 3 to 5 m over PFM-1 replicas on lawn and mud | MIT, for the repository | Bright turquoise; low-resolution video with another detector's boxes drawn on it; few replicas; no labels |
+| [UnVeilX](https://github.com/UnVeilX/slm-od-ml-comparison/tree/main/datasets) | 98 DJI frames of POM-2 and POM-3 models | MIT, for the repository | One patch of grass; shrunk |
+| [ROCX 2025](https://4dpl.rma.ac.be/news/2025-09-20-rocx/) (Rochester Institute of Technology) | Field with 120 printed PFM-1, several aircraft. **Best lead** | Not released | Release was promised for summer 2026 and none was found; colour drone photos not confirmed; the institute has worked with the group behind our training data |
+
+Not found: open surveys of Ukraine, the Middle East or the Sahel, or of building rubble, finer than 8 mm per pixel.
+Mendeley, Roboflow, IEEE DataPort, USGS and figshare were blocked here.
+
 ## Drone-view training set (built 2026-12-26)
 
 `scripts/build_drone_set.py` turns Datasets 8 and 9 plus background imagery into a set that
