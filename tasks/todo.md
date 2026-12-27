@@ -908,8 +908,8 @@ height above each target. The false picks two independent checkers found are tak
 ## 2026-12-27 — Lens distortion fix
 
 - [x] Undo lens bend for positions, sizes, map outline and the photo drawn on the map, from `DewarpData` with `DewarpFlag` 0.
-- [x] Flag photos with no usable record. Give no size beyond half the centre-to-corner distance: measured change up to there
-      was 3% or less on the Phantom 4 RTK.
+- [x] Flag photos with no usable record. Give no size beyond half the centre-to-corner distance: on a Phantom 4
+      RTK sizes read up to 10% too small there.
 - [x] Flag positions in sessions from development builds (schema 5) as older.
 - [x] Tests against a projection written separately; corners included.
 - [x] Score the EuroSDR targets again with the app's own code, and check a second camera without surveyed points.
@@ -922,7 +922,7 @@ height above each target. The false picks two independent checkers found are tak
 | P4 RTK, straight down | 6.8 (max 37.0) | 4.5 (max 24.9) | 2.6 (max 18.2) | 1.5 (p90 2.4, max 4.8) |
 | P4 RTK, tilted 20 degrees | 7.3 | 5.5 | 2.3 | 1.6 |
 | P4 RTK, tilted 45 degrees, nearest targets | 6.4 | 6.3 | 1.8 | 1.8 |
-| P4, ordinary GPS, straight down | 5.7 (max 34.2) | 4.4 (max 25.8) | 2.4 (max 18.7) | 2.7 (max 14.5) |
+| P4, ordinary GPS, straight down | 5.7 (max 34.2) | 4.4 (max 25.8) | 2.4 (max 18.7) | **2.7, worse** (max 14.5) |
 | P4, ordinary GPS, tilted 20 degrees | 6.4 | 5.1 | 3.2 | **4.3, worse** |
 | P4, ordinary GPS, tilted 45 degrees | 5.7 | 5.7 | 2.4 | **3.0, worse** |
 | P1 (no calibration in the photo) | 2.3, 2.1 | unchanged | 2.2, 2.6 | unchanged |
@@ -938,9 +938,12 @@ height above each target. The false picks two independent checkers found are tak
   at hand, one was refused for the whole photo because its formula stops 40 pixels short of the corners. Such photos are
   now corrected; the last few pixels take the last position the formula reaches, and give no size. No surveyed points were
   available for that drone. They also found safeguards without tests; the ones that matter now have one.
-- **Known and left:** near a corner a box's middle lines run past a round object, so its size reads up to 25% too large (36%
-  at 8 degrees of tilt). A 60 cm object there could be hidden by the optional size filter, which counts what it hides.
+- **A third reviewer** found that sizes meant nothing in the outermost corners of that second drone's photos: a 40 cm disc
+  read 1.9 m, and the size filter could have hidden a mine. No size is given now where the lens squeezes shapes to under 0.6
+  (1.4% and 2.5% of the two Phantom 4 photos, 0.04% of a Mavic 3 one). Elsewhere a disc reads at most 19% too large.
 - The corners of a Phantom 4 photo tilted 45 degrees now look 82 to 83 degrees from straight down, so the limit beyond which
-  there is no position went from 80 to 83. Without that, these photos were no longer drawn on the map.
+  there is no position went from 80 to 85. Flatter photos have positions but are not drawn on the map.
+- The Mavic 3 files here all carry the same numbers, across three drones and two models, so differences between drones
+  are not corrected there. The two Phantom 4 RTKs each have their own.
 - **Cost of being honest:** Phantom 4 Pro, P1 and Autel photos record no lens data, so they are always unverified now, even
   though 35 Autel targets were 0.7 m off. No photo marked as corrected in the camera (`DewarpFlag` 1) was available to test.

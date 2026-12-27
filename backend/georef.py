@@ -50,14 +50,18 @@ ROLL_TOLERANCE_DEG = 3.0
 # shape explains a few percent; more means the calibration is not for this photo.
 LENS_FOCAL_TOLERANCE = 0.10
 # With an unknown lens, sizes are given only this far out, as a share of the centre-to-corner
-# distance. On a Phantom 4 RTK the bend changes sizes by 3% or less there, and 22% in the corners.
+# distance. On a Phantom 4 RTK the bend makes them up to 10% too small there, and 22% in the corners.
 UNKNOWN_LENS_SIZE_RADIUS = 0.5
 # A real calibration's formula can stop just short of the photo's extreme corners. Points up to this
 # share further out are put at the last place it reaches; a calibration that stops earlier is refused.
 LENS_CORNER_GAP = 0.02
+# Near the corners a lens can squeeze things far more outwards than sideways, and a box then says
+# little about size. No size is given where one is under this share of the other. That leaves out 1
+# to 3% of a Phantom 4 photo and almost nothing of a Mavic 3 one; elsewhere a disc reads under 20% too large.
+LENS_SQUEEZE_LIMIT = 0.6
 # From straight down; further out the ground point is meaningless. A Phantom 4 tilted 45 degrees
 # sees 82 to 83 degrees in its top corners, and its photo should still be drawn.
-MAX_VIEW_ANGLE_DEG = 83.0
+MAX_VIEW_ANGLE_DEG = 85.0
 _XMP_SCAN_BYTES = 1 << 20
 
 QUALITY_GEOREFERENCED = "georeferenced"  # GeoTIFF affine transform
@@ -71,7 +75,7 @@ LENS_UNKNOWN = "unknown"
 
 @dataclass(frozen=True)
 class Lens:
-    """A camera's own calibration: focal lengths and centre offset in pixels, and lens bend.
+    """The calibration DJI stores in a photo: focal lengths and centre offset in pixels, and lens bend.
 
     Points are positions on a flat plane one unit in front of the camera. ``bend`` turns where
     a straight-line (pinhole) camera would see a point into where this lens puts it.
@@ -121,9 +125,14 @@ class Lens:
     def _plane(self, px: float, py: float, width: int, height: int) -> tuple[float, float]:
         return ((px - width / 2 - self.cx) / self.fx, (py - height / 2 - self.cy) / self.fy)
 
-    def covers(self, px: float, py: float, width: int, height: int) -> bool:
-        """Whether the calibration's formula reaches this pixel."""
-        return self.unbend(*self._plane(px, py, width, height)) is not None
+    def keeps_shape(self, px: float, py: float, width: int, height: int) -> bool:
+        """Whether the lens leaves shapes at this pixel intact enough to measure a size."""
+        point = self.unbend(*self._plane(px, py, width, height))
+        if point is None:
+            return False
+        a, b, d = self._slopes(*point)
+        mean, spread = (a + d) / 2, math.hypot((a - d) / 2, b)
+        return mean - spread >= LENS_SQUEEZE_LIMIT * (mean + spread)
 
     def straighten(self, px: float, py: float, width: int, height: int
                    ) -> tuple[float, float] | None:
@@ -209,7 +218,8 @@ class ImageGeo:
     def size_m(self, x1: float, y1: float, x2: float, y2: float) -> float | None:
         """Longer side of a box on the ground, or None when the scale was assumed.
 
-        Also None far from the centre of a photo whose lens bend is unknown.
+        Also None far from the centre of a photo whose lens bend is unknown, and in the outermost
+        corners where a known bend distorts shapes too much.
         """
         if not self.scale_measured:
             return None
@@ -219,7 +229,7 @@ class ImageGeo:
                 out > UNKNOWN_LENS_SIZE_RADIUS * math.hypot(self.width_px, self.height_px) / 2):
             return None
         points = ((x1, cy), (x2, cy), (cx, y1), (cx, y2))
-        if self.lens and not all(self.lens.covers(*p, self.width_px, self.height_px)
+        if self.lens and not all(self.lens.keeps_shape(*p, self.width_px, self.height_px)
                                  for p in points):
             return None
         ends = [self._ground_offset_m(*p) for p in points]
@@ -596,8 +606,9 @@ def extract_geo(image_path: str,
     elif lens_source == LENS_UNKNOWN:
         warnings.append(
             "The photo has no lens calibration that can be used, so the way its lens bends the "
-            "picture was not corrected: markers towards the corners may be off by up to about a "
-            "quarter of the flight height, and objects far from the centre get no size."
+            "picture was not corrected: markers towards the corners may be off by a third of the "
+            "flight height, and by much more in a tilted photo. Objects far from the centre get no "
+            "size."
         )
 
     return ImageGeo(lat=lat, lon=lon, altitude_m=alt, width_px=w, height_px=h, gsd_m=gsd,

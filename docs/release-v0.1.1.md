@@ -39,10 +39,10 @@ Typical (median) distance between a marker and its surveyed target:
   The Autel photos were used while making the fix.
 - Lens distortion was found and fixed with the help of these same photos. The correction itself comes from the camera, not
   from the targets, and three Mavic 3E photos of another site also fit together better with it.
-- With ordinary GPS, the lens correction helps towards the edges but not in the middle, where GPS drift matters more. Tilted
-  photos from that flight came out about 1 m worse with it when the exact heights were used.
-- In photos tilted by 45°, far targets were typically 25 m off before the lens fix, and they are still the least certain. Such
-  photos always stay *unverified*.
+- With ordinary GPS, the lens correction helps towards the edges but not in the middle, where GPS drift matters more. With
+  exact heights, typical errors on that flight got slightly worse: 2.4 to 2.7 m straight down, and about 1 m more when tilted.
+- The tilted row covers mostly nearer targets. Counting every target in view, typical errors before the lens fix were about
+  10 m at 20° and at least 25 m at 45°. Photos tilted by more than 10° always stay *unverified*.
 
 ## New
 
@@ -65,6 +65,6 @@ Typical (median) distance between a marker and its surveyed target:
 - One height is used for the whole photo, so slopes shift markers and change sizes.
 - Many cameras do not record their lens distortion: the Phantom 4 Pro, Zenmuse P1 and Autel photos we tested do not. Their
   photos are now always *unverified*. Trust the middle of each photo most.
-- Right at the corners of a corrected photo, sizes can read up to about a third too large, so the size filter could hide a
-  60 cm object there.
+- Sizes are estimates. In the outermost corners of a corrected photo none is given; just inside them an object can read up
+  to about 20% too large.
 - 16:9 photos from a Phantom 4 Pro come out about 5% too large.

@@ -159,9 +159,9 @@ def test_lens_bend_is_undone_up_to_the_corners(tmp_path, yaw, pitch, roll):
 def test_lens_bend_no_longer_shrinks_objects_near_the_corners(tmp_path):
     geo = extract_geo(str(_gps_jpeg(tmp_path / "a.jpg", size=P4_SIZE, xmp={**LEVEL, **_lens_tags()})))
     assert geo.quality == "approximate" and geo.scale_measured
-    middle, corner = geo.size_m(227, 151, 230, 154), geo.size_m(450, 298, 453, 301)
+    middle, corner = geo.size_m(227, 151, 230, 154), geo.size_m(430, 285, 433, 288)
     assert middle == pytest.approx(3 * 40 / 304.2, rel=0.01)
-    assert corner > 1.25 * middle  # the same number of pixels covers more ground out there
+    assert corner > 1.2 * middle  # the same number of pixels covers more ground out there
 
 
 @pytest.mark.parametrize(("tags", "size"), [
@@ -194,11 +194,33 @@ def test_a_calibration_that_stops_just_short_of_the_corners_is_used(tmp_path):
         **LEVEL, **_lens_tags(P4_LENS_SHORT)})))
     assert geo.lens_source == "xmp_dewarp_data" and geo.quality == "approximate"
     w, h = P4_SIZE
-    assert not geo.lens.covers(0, 0, w, h) and geo.lens.covers(6, 4, w, h)
+    assert geo.lens.unbend(*geo.lens._plane(0, 0, w, h)) is None
     distances = [math.hypot(*_east_north(geo, s * w, s * h)) for s in (0.04, 0.02, 0.01, 0)]
     assert distances == sorted(distances) and distances[-1] < 1.3 * distances[0]
-    assert geo.size_m(0, 0, 3, 3) is None  # it would read too small out there
-    assert geo.size_m(20, 14, 23, 17) is not None
+    # Next to the corners one pixel covers up to 24 times the ground it does in the middle.
+    assert geo.size_m(0, 0, 3, 3) is None and geo.size_m(3, 2, 6, 5) is None
+    assert geo.size_m(30, 21, 33, 24) is not None
+
+
+@pytest.mark.parametrize("lens", [P4_LENS, P4_LENS_SHORT])
+@pytest.mark.parametrize("pitch", [-90, -82])
+def test_a_disc_never_reads_much_too_large_near_a_corner(tmp_path, lens, pitch):
+    geo = extract_geo(str(_gps_jpeg(tmp_path / "a.jpg", size=P4_SIZE, xmp={
+        **LEVEL, "GimbalPitchDegree": pitch, **_lens_tags(lens)})))
+    (w, h), turn, tilt = P4_SIZE, np.linspace(0, 2 * math.pi, 49), math.radians(pitch + 90)
+    sized = 0
+    for s in np.linspace(0.01, 0.35, 40):
+        right, ahead = geo._ground_offset_m(s * w, s * h)
+        x, y = right + 0.25 * np.cos(turn), ahead + 0.25 * np.sin(turn)
+        depth = 40 * math.cos(tilt) + y * math.sin(tilt)
+        u, v = geo.lens.bend(x / depth, (40 * math.sin(tilt) - y * math.cos(tilt)) / depth)
+        u, v = u * geo.lens.fx, v * geo.lens.fy
+        u, v = u + w / 2 + geo.lens.cx, v + h / 2 + geo.lens.cy
+        size = geo.size_m(u.min(), v.min(), u.max(), v.max())
+        if size is not None:
+            sized += 1
+            assert 0.49 < size < 0.6, s
+    assert sized > 30
 
 
 def test_the_calibration_gives_the_scale_and_is_ignored_on_altered_photos(tmp_path):
@@ -220,7 +242,7 @@ def test_the_map_box_holds_a_photo_whose_edges_bulge(tmp_path):
 
 
 @pytest.mark.parametrize(("yaw", "pitch", "roll", "tags"), [
-    (0, -90, 0, _lens_tags(P4_LENS_SHORT)), (45, -45, 0, _lens_tags(P4_LENS_SHORT)),
+    (0, -90, 0, _lens_tags(P4_LENS_SHORT)), (45, -44, 0, _lens_tags(P4_LENS_SHORT)),
     (0, -90, 0, {}), (90, -90, 0, {}), (30, -81, 0, {}), (-150, -65, 0, {}), (-90, -84, 180, {}),
     (0, -90, 0, _lens_tags()), (30, -81, 0, _lens_tags()), (-150, -50, 0, _lens_tags()),
     (-90, -84, 180, _lens_tags())])

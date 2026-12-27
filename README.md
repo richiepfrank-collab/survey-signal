@@ -69,8 +69,9 @@ published.
 the ground. It is off by default and only affects the review list. Larger ordnance exists, so the
 header always counts what is hidden. Reviewed candidates and those of unknown size always stay
 visible. Size is known for GeoTIFFs whose coordinates fit their coordinate system, and for photos
-only when the lens and a camera within 10° of straight down are recorded and the height above ground
-is known: set `MINEMARK_AGL_M` or `MINEMARK_LEVEL_GROUND=1` (see below).
+only when the focal length and a camera within 10° of straight down are recorded and the height above
+ground is known. Photos with no lens calibration get sizes only in the middle, and corrected ones not in the
+outermost corners. Set `MINEMARK_AGL_M` or `MINEMARK_LEVEL_GROUND=1` (see below).
 
 ## Positions, sessions, and offline use
 
@@ -83,7 +84,7 @@ input came from:
 | Height above ground | `MINEMARK_AGL_M`, or XMP `RelativeAltitude` with `MINEMARK_LEVEL_GROUND=1` | `RelativeAltitude` alone, which is height above the **take-off point**; then EXIF GPS altitude, which is height above **sea level** |
 | Camera tilt | XMP gimbal pitch, up to 10° from straight down | larger tilts, which are allowed for but less certain; without a pitch, assumed straight down |
 | Camera heading | XMP gimbal/flight yaw, then EXIF `GPSImgDirection` | assumed north-up |
-| Lens field of view | the camera's own calibration (`DewarpData`), then EXIF 35 mm-equivalent focal length | assumed 13.2 mm sensor width |
+| Lens field of view | the calibration DJI stores in the photo (`DewarpData`), then EXIF 35 mm-equivalent focal length | assumed 13.2 mm sensor width |
 | Lens bend (distortion) | undone with the calibration in the photo, or marked by DJI as already corrected | no usable calibration, as on the Phantom 4 Pro, Zenmuse P1 and Autel photos tested: nothing is corrected, and objects more than halfway to the corners get no size |
 
 XMP tags are read from DJI and Autel photos. Set the height above ground yourself where you know it, for
