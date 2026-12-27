@@ -506,6 +506,46 @@ twice. The mines come from the research group that supplied the training photos,
 objects, and all have the same white dot. These images have now been used for several comparisons.
 The result needs confirming on PFM-1 from another source.
 
+### Seed 1 on PFM-1 from other sources (2026-12-26): helps when mines are small in the picture
+
+None of this is drone imagery. It is handheld footage looking down, resized so that mines are as small as in
+a survey. Rules were written before each run (`tasks/todo.md`). Cells are PFM-1 found, generic / seed 1, in the best
+0.5, 1, 2 and 5 proposals per photo or frame; the app's tiling, class-agnostic, IoU 0.5.
+
+| Test | PFM-1 | 0.5 | 1 | 2 | 5 |
+|---|---|---|---|---|---|
+| **SULAND_v2 USA, US4 to US10, about 30 px (main figure)** | 1,917 | **963** / 936 | **1,444** / 1,330 | **1,571** / 1,517 | **1,658** / 1,555 |
+| Same, about 15 px | 1,917 | 789 / **840** | 1,017 / **1,201** | 1,057 / **1,212** | the same |
+| **Thesis photos as supplied (main figure)** | 135 | **36** / 22 | **47** / 29 | **55** / 39 | **71** / 62 |
+| Bright green replica, 43 px | 33 | 11 / **15** | 22 / **30** | 31 / **33** | 31 / **33** |
+
+**By the rules set beforehand, seed 1 failed both main tests** and passed only on the bright green replica, which is
+easy to see. But the thesis test did not have the size it was meant to: the plan assumed mines of about 43 px, and
+the 121 photos looking down had been taken closer (two in three mines over 65 px). Repeating it with each photo
+shrunk to a chosen mine size, decided after seeing the first result, gives:
+
+| Thesis photos, longest mine side at most | 0.5 | 1 | 2 | 5 | Difference at 2 per photo, 95% range over scenes |
+|---|---|---|---|---|---|
+| 20 px (about 6 mm per pixel) | 10 / **30** | 20 / **44** | 22 / **54** | 32 / **72** | +24 points (+15 to +33) |
+| 30 px (4 mm) | 19 / **29** | 30 / **45** | 45 / **60** | 57 / **80** | +11 (+3 to +19) |
+| 43 px (2.8 mm) | 26 / **38** | 38 / **47** | 53 / **60** | 68 / **78** | +5 (-3 to +14) |
+| 60 px (2 mm) | 29 / **34** | **46** / 44 | **57** / 53 | **69** / 67 | -3 (-13 to +6) |
+| as supplied | **36** / 22 | **47** / 29 | **55** / 39 | **71** / 62 | -12 (-22 to -2) |
+
+- **Seed 1 recognises mines it was not trained on**, in olive, brown, grey and green. Its lead grows steadily as mines
+  get smaller, and it is behind once they are large: it then misses olive mines in plain view on bare soil.
+- **On grass there is no clear gain at 30 to 43 px:** at 30 px it is behind on SULAND_v2, and at 43 px the two are level on the thesis
+  grass photos. The gain at 43 px is on leaves and mulch (18 / 25 of 77 at 2 per photo) and bare ground (10 / 13 of 14,
+  only five scenes).
+- **Together at 0.15**, against the generic model alone at the same effort: thesis at 43 px 68 against 58; as
+  supplied 68 against 63; SULAND_v2 at 30 px 1,483 against 1,444; green 33 against 31.
+- Still experimental and off by default. Many mines are missed by both: 67 of 135 at 43 px, mostly among leaves.
+
+Limits: resized phone pictures lack a drone's blur and height; the sets repeat a few objects (about 80 thesis scenes and
+at least four mines; ten SULAND_v2 videos); the thesis set may come from the college that filmed SULAND_v2 USA, so they
+may not be two separate sources; the size table was not planned. A drone survey with PFM-1 from another source is still
+needed.
+
 ## Fine-tuned model (2026-12-25): do not use
 
 > Trained with the loss fault described above, found on 2026-12-26. The fault does not explain its

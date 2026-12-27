@@ -52,6 +52,21 @@ Pasted or rendered objects help only alongside real drone images: in one landmin
 mAP50. Keep one real background out of training to choose checkpoints, and never use
 the DRC images or `data-ood` for that.
 
+## PFM-1 from other sources, for testing only (searched 2026-12-26)
+
+Every PFM-1 the second detector was trained on came from one research group, so this search looked for others.
+**No set was found that is drone imagery, independent, licensed and downloadable.** Do not train on any of these.
+
+| Source | Content | Licence | Limits |
+|---|---|---|---|
+| "Honors thesis" photos, [copy in SafeMine](https://github.com/sunand284517/SafeMine/tree/main/Combined%20Landmine%20Detection.v1-all-images.yolov8) ([original](https://universe.roboflow.com/honors-thesis-rsqz3/combined-landmine-detection)) | 482 photos with 618 PFM-1 in several colours, on soil, gravel, leaves, grass and snow. **Used:** 121 look steeply down | CC BY 4.0, stated in its files | Phone, stretched to 512 x 512; no author named; may share its origin with SULAND_v2 USA |
+| [phartmann04/pfm1-dataset](https://huggingface.co/datasets/phartmann04/pfm1-dataset) | 45 clips of a bright green replica on many grounds. **Used:** 32 frames | CC0 | Phone; one very visible colour |
+| [Luca207/original_landmines](https://huggingface.co/datasets/Luca207/original_landmines) | 131 sharp drone frames straight down; mines about 70 px, on soil, stubble and gravel. **Best match** | None stated | Needs the owner's permission; pale, probably printed replicas |
+| [MineInsight](https://github.com/mariomlz99/MineInsight) (Royal Military Academy, Belgium) | 15 PFM-1 positions with RGB, seen from a ground robot; look like inert originals | CC BY-NC-SA 4.0 | Download host blocked here; links described as temporary (21 December 2026) |
+| [Oak Ridge National Laboratory](https://doi.org/10.2172/3384814) | Drone survey, thermal and RGB; four "makeshift" PFM-1 according to a search extract | Not seen | Report not opened; unknown whether images are released |
+
+Roboflow, Kaggle, figshare, Mendeley, OSTI and dataset indexes were blocked, so more may exist there.
+
 ## Drone-view training set (built 2026-12-26)
 
 `scripts/build_drone_set.py` turns Datasets 8 and 9 plus background imagery into a set that

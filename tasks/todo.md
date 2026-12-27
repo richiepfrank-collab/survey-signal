@@ -763,3 +763,40 @@ One short run proves little: earlier ones differed by 9 and 15 PFM-1. Fixed befo
 - **Tests:** 46 pipeline, 13 browser, 45 training and data-set; ruff clean.
 - **Still open:** PFM-1 from an independent source; real DJI photos (sizes and positions for photos are tested on
   made-up metadata only); a person checking the 131 boxes in 3-1; whether to publish the second model's weights.
+
+## 2026-12-26 — Run the GeoTIFF tests in CI; look for PFM-1 imagery from another source
+
+- [x] CI installs the `geotiff` extra, so the 10 tests it skipped run, and lists anything still skipped
+- [x] Search for survey-like PFM-1 imagery not made by the Binghamton / Demining Research Community group, to test
+      the second detector on. Evaluation only. Check origin, licence and real pictures before recommending any
+- [x] Test seed 1 on butterfly mines we already hold from another source: SULAND_v2 `data-ood/val` (USA), shrunk to
+      imitate survey height. Test only. **Fixed before the run (2026-12-26):**
+      - Main figure: PFM-1 boxes in US4 to US10 (camera pointing down), `--scale 0.146` (mines about 30 px), app tiles.
+      - Generic and seed 1 compared at 0.15 and at equal review effort: the best 0.5, 1, 2 and 5 proposals per frame.
+      - Seed 1 is confirmed only if it finds more PFM-1 than the generic model at equal effort at most of those levels.
+      - Also reported, whatever they show: PMA-2, US1 to US3, `--scale 0.075`, and false alarms on frames without mines.
+      - Limits known beforehand: handheld video, so frames repeat a few mines and are not aerial images.
+- [x] Test on the two sets the search found usable: "honors thesis" phone photos (CC BY 4.0; mines in several colours)
+      and phartmann04 (CC0; bright green replicas). Test only. **Fixed before any detector saw them (2026-12-26):**
+      - Photos are sorted by camera angle, ground and scene in two separate passes that see no detector output. Main
+        set: thesis photos both passes call steep, with a recognisable mine. Green set: one frame per video, steep ones.
+      - Size as in a survey: thesis photos unchanged (mines about 43 px), green frames shrunk to 43 px; both packed 2 x 2
+        into 1024 px mosaics, so the app's tiling and resizing apply.
+      - Generic and seed 1 compared at 0.15 and at the best 0.5, 1, 2 and 5 proposals per photo. Seed 1 passes if it finds
+        more PFM-1 at three or more of the four levels in the main set. Bare ground (soil, sand, gravel, paving) is
+        reported separately because the DRC gains were there. Results are also given per scene: repeats are not
+        independent.
+
+### Review
+
+- **CI:** 104 tests run on GitHub, none skipped (it was 94 and 10 skipped).
+- **Search:** seven agents, 44 leads. Two sets usable now, neither from a drone; one ideal drone set without a licence.
+  Table in `data/README.md`.
+- **Seed 1 failed both main tests set beforehand:** SULAND_v2 USA at 30 px (behind at all four levels) and the thesis
+  photos (behind at all four). It passed on the green replicas.
+- **The thesis test missed its planned size.** The median of 43 px was for all photos; the ones looking down were taken
+  closer. Shrunk to 43 px it is ahead at all four levels, and the lead grows as mines get smaller. That repeat was
+  decided after seeing the result, so it is a finding to confirm, not a pass.
+- **Checks:** the SULAND_v2 run reproduces the recorded generic recall (67.8% and 36.2%); boxes and misses were viewed;
+  the two blind sorting passes agree on 95% of camera angles and 99% of grounds; ranges are resampled by scene.
+- **Next:** ask the owner of Luca207/original_landmines for a licence; test there at once if granted.
