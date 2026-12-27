@@ -12,4 +12,10 @@ jobs:
       # Browser tests (tests/test_review_ui.py) skip without Playwright; run them in CI.
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: ruff check backend scripts tests
+      # The other steps use an editable install; a plain one must also bring the web page along.
+      - name: A plain install starts from another folder
+        run: |
+          pip install --no-deps --target "$RUNNER_TEMP/plain" .
+          cp scripts/check_install.py "$RUNNER_TEMP" && cd "$RUNNER_TEMP"
+          PYTHONPATH="$RUNNER_TEMP/plain" python check_install.py "$RUNNER_TEMP/plain"
       - run: pytest -q -rs

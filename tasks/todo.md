@@ -955,8 +955,32 @@ The user asked for it because cloud sessions may not create releases.
 - [x] `.github/workflows/release.yml`: started by hand from main only, runs the full tests, then publishes. Refuses when the
       notes are missing, still marked as a draft, or lack the safety statement, and when the version already has a tag.
 - [x] `scripts/release_notes.py` prepares the notes (GitHub shows every line break, so wrapped lines are joined), with tests.
-- [ ] First real run: the button only appears once this is on main, so publishing itself is untested until then.
+- [x] First real run: the user published v0.1.1 with it on 2026-12-27, 11:20 AM CST. Tag on `ca888f4`, notes identical to the
+      approved text, and the published source starts as 0.1.1 when installed the documented way (`pip install -e .`). Found then: a plain
+      `pip install .` leaves out `frontend/` and cannot start, in v0.1.0 as well.
 
 **Review (2026-12-27).** actionlint and all 173 tests pass. The workflow's shell steps were run against a stand-in for GitHub: they
 publish once, and stop when the tag exists, when the lookup fails, and when GitHub refuses. That run found that a refused
 release was at first shown as done, because a pipe hid the failure; fixed.
+
+## 2026-12-27 — Plain install
+
+- [x] `pip install .` now brings `frontend/` along; before, the app could not start that way (v0.1.0 and v0.1.1).
+- [x] `scripts/check_install.py` starts an installed copy; CI runs it on a plain install. It fails on the v0.1.1 wheel.
+
+## 2026-12-27 — False alarms on dry ground, both detectors
+
+Rules set before any detector ran on these pictures.
+
+- [ ] **Ground:** open mosaics without known mines, none used in training: GeoNadir 7879 and 8062 (red stony ground, Australia),
+      577, 587 and 862 to 864 (US desert), and the three Kalahari mosaics. A mosaic that cannot be read is named, not replaced.
+- [ ] **Sample:** 60 windows of 1024 px per mosaic at its own resolution, placed at random with a fixed seed, only where the
+      whole window has data. Everything in them counts, vehicles and markers too.
+- [ ] **Run:** the app's own detection and size code, 0.15 cut-off, generic model and seed 1.
+- [ ] **Report** per mosaic: candidates per tile and per hectare for the generic model, the second one, and both together, with and
+      without the 4 to 80 cm filter; share of tiles without any. Ranges by resampling tiles.
+- [ ] **Bar:** with the filter on, both detectors together give at most 2.1 times the candidates of the generic model alone in
+      at least half of the mosaics. That is the worse of the two DRC images (1.8 and 2.1 times).
+- [ ] Also shown, not part of the bar: the second detector at higher cut-offs, beside the PFM-1 it still finds in the DRC images.
+- [ ] View the strongest candidates and a random sample, and say what they are.
+- No mines are here, so this says nothing about finding them.
