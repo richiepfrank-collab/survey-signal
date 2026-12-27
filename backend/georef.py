@@ -18,6 +18,10 @@ assumption here moves markers:
   down and flagged. Large tilts are allowed for, but flagged.
 * Field of view: EXIF 35 mm-equivalent focal length, else focal length with an
   assumed sensor width (flagged).
+* Lens bend: the calibration DJI stores for photos it has not corrected
+  (``DewarpData`` with ``DewarpFlag`` 0), which also gives the field of view. A
+  photo that does not say how its lens bends the picture is used as it is and
+  flagged, and objects far from its centre get no size.
 
 This is survey-assist accuracy (metres), NOT surveying-grade.
 """
@@ -27,7 +31,7 @@ import math
 import os
 import re
 import struct
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 import piexif
 from PIL import Image
@@ -42,12 +46,119 @@ DEFAULT_ALTITUDE_M = 60.0
 
 NADIR_PITCH_TOLERANCE_DEG = 10.0
 ROLL_TOLERANCE_DEG = 3.0
-MAX_VIEW_ANGLE_DEG = 80.0  # from straight down; further out the ground point is meaningless
+# How far the calibrated focal length may lie from the 35 mm-equivalent one. Cropping to another
+# shape explains a few percent; more means the calibration is not for this photo.
+LENS_FOCAL_TOLERANCE = 0.10
+# With an unknown lens, sizes are given only this far out, as a share of the centre-to-corner
+# distance. On a Phantom 4 RTK the bend changes sizes by 3% or less there, and 22% in the corners.
+UNKNOWN_LENS_SIZE_RADIUS = 0.5
+# A real calibration's formula can stop just short of the photo's extreme corners. Points up to this
+# share further out are put at the last place it reaches; a calibration that stops earlier is refused.
+LENS_CORNER_GAP = 0.02
+# From straight down; further out the ground point is meaningless. A Phantom 4 tilted 45 degrees
+# sees 82 to 83 degrees in its top corners, and its photo should still be drawn.
+MAX_VIEW_ANGLE_DEG = 83.0
 _XMP_SCAN_BYTES = 1 << 20
 
 QUALITY_GEOREFERENCED = "georeferenced"  # GeoTIFF affine transform
 QUALITY_APPROXIMATE = "approximate"      # EXIF footprint, every input measured or confirmed
 QUALITY_UNVERIFIED = "unverified"        # EXIF footprint, at least one input assumed
+
+LENS_CALIBRATED = "xmp_dewarp_data"
+LENS_ALREADY_CORRECTED = "corrected_in_camera"
+LENS_UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class Lens:
+    """A camera's own calibration: focal lengths and centre offset in pixels, and lens bend.
+
+    Points are positions on a flat plane one unit in front of the camera. ``bend`` turns where
+    a straight-line (pinhole) camera would see a point into where this lens puts it.
+    """
+
+    fx: float
+    fy: float
+    cx: float  # offset of the optical centre from the image centre
+    cy: float
+    k1: float
+    k2: float
+    p1: float
+    p2: float
+    k3: float
+
+    def bend(self, x, y):
+        """Works on numbers and on numpy arrays."""
+        r2 = x * x + y * y
+        radial = 1 + r2 * (self.k1 + r2 * (self.k2 + r2 * self.k3))
+        return (x * radial + 2 * self.p1 * x * y + self.p2 * (r2 + 2 * x * x),
+                y * radial + self.p1 * (r2 + 2 * y * y) + 2 * self.p2 * x * y)
+
+    def _slopes(self, x: float, y: float) -> tuple[float, float, float]:
+        """d(bent x)/dx, d(bent x)/dy (the same as d(bent y)/dx), and d(bent y)/dy."""
+        r2 = x * x + y * y
+        radial = 1 + r2 * (self.k1 + r2 * (self.k2 + r2 * self.k3))
+        change = 2 * (self.k1 + r2 * (2 * self.k2 + r2 * 3 * self.k3))
+        return (radial + x * x * change + 2 * self.p1 * y + 6 * self.p2 * x,
+                x * y * change + 2 * self.p1 * x + 2 * self.p2 * y,
+                radial + y * y * change + 6 * self.p1 * y + 2 * self.p2 * x)
+
+    def unbend(self, x_bent: float, y_bent: float) -> tuple[float, float] | None:
+        """The inverse of ``bend`` by Newton's method; None where the lens model has none."""
+        x, y = x_bent, y_bent
+        for _ in range(50):
+            seen_x, seen_y = self.bend(x, y)
+            off_x, off_y = x_bent - seen_x, y_bent - seen_y
+            if math.hypot(off_x, off_y) < 1e-10:
+                return x, y
+            a, b, d = self._slopes(x, y)
+            det = a * d - b * b
+            if det <= 0:
+                return None
+            x, y = x + (d * off_x - b * off_y) / det, y + (a * off_y - b * off_x) / det
+        return None
+
+    def _plane(self, px: float, py: float, width: int, height: int) -> tuple[float, float]:
+        return ((px - width / 2 - self.cx) / self.fx, (py - height / 2 - self.cy) / self.fy)
+
+    def covers(self, px: float, py: float, width: int, height: int) -> bool:
+        """Whether the calibration's formula reaches this pixel."""
+        return self.unbend(*self._plane(px, py, width, height)) is not None
+
+    def straighten(self, px: float, py: float, width: int, height: int
+                   ) -> tuple[float, float] | None:
+        """A pixel's point on the plane one unit in front of the camera, lens bend removed.
+
+        Just beyond the formula's reach (``LENS_CORNER_GAP``) it is the last point reached.
+        """
+        x, y = self._plane(px, py, width, height)
+        found = self.unbend(x, y)
+        if found is None:
+            reached, missed = 1 - LENS_CORNER_GAP, 1.0
+            found = self.unbend(x * reached, y * reached)
+            for _ in range(20 if found else 0):
+                middle = (reached + missed) / 2
+                nearer = self.unbend(x * middle, y * middle)
+                if nearer:
+                    found, reached = nearer, middle
+                else:
+                    missed = middle
+        return found
+
+    def fits(self, width: int, height: int) -> bool:
+        """Whether each point of the photo has a single straightened position, corner gaps aside."""
+        steps = [i / 8 for i in range(9)]
+        for s in steps:
+            for px, py in ((s * width, 0), (s * width, height), (0, s * height),
+                           (width, s * height)):
+                edge = self.straighten(px, py, width, height)
+                if edge is None:
+                    return False
+                for t in steps:
+                    a, b, d = self._slopes(edge[0] * t, edge[1] * t)
+                    if a * d - b * b <= 0 or a + d <= 0:
+                        return False
+        return True
 
 
 @dataclass
@@ -66,6 +177,8 @@ class ImageGeo:
     gsd_source: str = "unspecified"
     warnings: list[str] = field(default_factory=list)
     scale_measured: bool = False  # height and lens known, and camera known to point down
+    lens: Lens | None = None  # to undo the lens bend; None when there is nothing to undo or to use
+    lens_source: str = "unspecified"
 
     @property
     def quality(self) -> str:
@@ -76,7 +189,13 @@ class ImageGeo:
 
         None when the pixel looks at or near the horizon, where there is no usable point.
         """
-        x, y = (px - self.width_px / 2) * self.gsd_m, (py - self.height_px / 2) * self.gsd_m
+        if self.lens:
+            straight = self.lens.straighten(px, py, self.width_px, self.height_px)
+            if straight is None:
+                return None
+            x, y = (v * self.altitude_m for v in straight)
+        else:
+            x, y = (px - self.width_px / 2) * self.gsd_m, (py - self.height_px / 2) * self.gsd_m
         roll = math.radians(self.roll_deg)
         right = x * math.cos(roll) - y * math.sin(roll)
         up = -(x * math.sin(roll) + y * math.cos(roll))  # image y grows downward
@@ -88,11 +207,22 @@ class ImageGeo:
         return right * self.altitude_m / down, ahead * self.altitude_m / down
 
     def size_m(self, x1: float, y1: float, x2: float, y2: float) -> float | None:
-        """Longer side of a box on the ground, or None when the scale was assumed."""
+        """Longer side of a box on the ground, or None when the scale was assumed.
+
+        Also None far from the centre of a photo whose lens bend is unknown.
+        """
         if not self.scale_measured:
             return None
         cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
-        ends = [self._ground_offset_m(*p) for p in ((x1, cy), (x2, cy), (cx, y1), (cx, y2))]
+        out = math.hypot(cx - self.width_px / 2, cy - self.height_px / 2)
+        if self.lens_source == LENS_UNKNOWN and (
+                out > UNKNOWN_LENS_SIZE_RADIUS * math.hypot(self.width_px, self.height_px) / 2):
+            return None
+        points = ((x1, cy), (x2, cy), (cx, y1), (cx, y2))
+        if self.lens and not all(self.lens.covers(*p, self.width_px, self.height_px)
+                                 for p in points):
+            return None
+        ends = [self._ground_offset_m(*p) for p in points]
         if None in ends:
             return None
         return max(math.dist(ends[0], ends[1]), math.dist(ends[2], ends[3]))
@@ -115,6 +245,7 @@ class ImageGeo:
 
         ``corners`` are fractions of the box from its north-west corner, for the photo's
         top-left, top-right, bottom-right and bottom-left; ``size_px`` is the box in pixels.
+        ``lens``, when the lens bend is known, is what drawing the photo without it needs.
         """
         bounds = footprint_bounds(self)
         if bounds is None:
@@ -123,10 +254,13 @@ class ImageGeo:
         w, h = self.width_px, self.height_px
         corners = [self.pixel_to_lonlat(*p) for p in ((0, 0), (w, 0), (w, h), (0, h))]
         per_degree = EARTH_RADIUS_M * math.pi / 180 / self.gsd_m
-        return {"corners": [[(lon - west) / (east - west), (north - lat) / (north - south)]
-                            for lon, lat in corners],
-                "size_px": [(east - west) * per_degree * math.cos(math.radians(self.lat)),
-                            (north - south) * per_degree]}
+        outline = {"corners": [[(lon - west) / (east - west), (north - lat) / (north - south)]
+                               for lon, lat in corners],
+                   "size_px": [(east - west) * per_degree * math.cos(math.radians(self.lat)),
+                               (north - south) * per_degree]}
+        if self.lens:
+            outline["lens"] = {**asdict(self.lens), "width_px": w, "height_px": h}
+        return outline
 
     def describe(self) -> dict:
         return {
@@ -135,7 +269,7 @@ class ImageGeo:
             "yaw_deg": round(self.yaw_deg, 2), "yaw_source": self.yaw_source,
             "pitch_deg": round(self.pitch_deg, 2), "roll_deg": round(self.roll_deg, 2),
             "outline": self.outline(),
-            "gsd_m": self.gsd_m, "gsd_source": self.gsd_source,
+            "gsd_m": self.gsd_m, "gsd_source": self.gsd_source, "lens_source": self.lens_source,
             "scale_measured": self.scale_measured,
             "warnings": list(self.warnings),
         }
@@ -182,11 +316,12 @@ class GeoTiffGeo:
 
 
 def footprint_bounds(geo: ImageGeo | GeoTiffGeo) -> list[list[float]] | None:
-    """[[south, west], [north, east]] box enclosing the image's four corners.
+    """[[south, west], [north, east]] box enclosing the image's corners and edge midpoints.
 
-    None when a corner looks near the horizon, so the photo has no usable outline.
+    None when one of them looks near the horizon, so the photo has no usable outline.
     """
-    corners = [geo.pixel_to_lonlat(x, y) for x in (0, geo.width_px) for y in (0, geo.height_px)]
+    corners = [geo.pixel_to_lonlat(x, y) for x in (0, geo.width_px / 2, geo.width_px)
+               for y in (0, geo.height_px / 2, geo.height_px)]
     if None in corners:
         return None
     lons, lats = [c[0] for c in corners], [c[1] for c in corners]
@@ -204,22 +339,41 @@ def _rational(value) -> float | None:
     return value[0] / value[1]
 
 
-def _read_xmp_numbers(image_path: str) -> dict[str, float]:
+def _read_xmp_numbers(head: bytes) -> dict[str, float]:
     """Pull the flight-geometry values out of a JPEG's XMP packet, if any.
 
     DJI writes them as ``drone-dji:...``; Autel writes the same names as ``drone:...``.
     """
-    with open(image_path, "rb") as handle:
-        head = handle.read(_XMP_SCAN_BYTES)
     found: dict[str, float] = {}
     for key in ("RelativeAltitude", "GimbalYawDegree", "GimbalPitchDegree", "GimbalRollDegree",
-                "FlightYawDegree"):
+                "FlightYawDegree", "DewarpFlag"):
         # Values appear as attributes (key="+12.3") or as elements (<key>+12.3</key>).
         pattern = rb"\bdrone(?:-dji)?:" + key.encode() + rb"\s*(?:=\s*\"|>)\s*([+-]?\d+(?:\.\d+)?)"
         match = re.search(pattern, head)
         if match:
             found[key] = float(match.group(1))
     return found
+
+
+def _read_lens(head: bytes, width: int, height: int, focal_px: float) -> Lens | None:
+    """The lens calibration in a JPEG's XMP packet, if it can be used for this photo.
+
+    DJI writes "date;fx,fy,cx,cy,k1,k2,p1,p2,k3". Autel writes the same tag full of zeros.
+    ``focal_px`` is the focal length the EXIF data gives, as a check that they belong together.
+    """
+    match = re.search(rb"\bdrone(?:-dji)?:DewarpData\s*(?:=\s*\"|>)([^\"<]*)", head)
+    if not match:
+        return None
+    try:
+        values = [float(v) for v in match.group(1).split(b";")[-1].split(b",")]
+    except ValueError:
+        return None
+    if len(values) != 9 or not all(map(math.isfinite, values)):
+        return None
+    lens = Lens(*values)
+    if any(abs(f / focal_px - 1) > LENS_FOCAL_TOLERANCE for f in (lens.fx, lens.fy)):
+        return None
+    return lens if lens.fits(width, height) else None
 
 
 def height_settings() -> dict[str, str]:
@@ -324,7 +478,9 @@ def extract_geo(image_path: str,
         return None
     lat = _dms_to_deg(gps[piexif.GPSIFD.GPSLatitude], gps.get(piexif.GPSIFD.GPSLatitudeRef, b"N"))
     lon = _dms_to_deg(gps[piexif.GPSIFD.GPSLongitude], gps.get(piexif.GPSIFD.GPSLongitudeRef, b"E"))
-    xmp = _read_xmp_numbers(image_path)
+    with open(image_path, "rb") as handle:
+        head = handle.read(_XMP_SCAN_BYTES)
+    xmp = _read_xmp_numbers(head)
     warnings: list[str] = []
 
     # --- height above ground -------------------------------------------------
@@ -426,9 +582,27 @@ def extract_geo(image_path: str,
             + "): marker offsets scale with this assumption."
         )
 
+    # --- lens bend -----------------------------------------------------------
+    lens = None
+    if xmp.get("DewarpFlag") == 1:
+        lens_source = LENS_ALREADY_CORRECTED
+    else:
+        if xmp.get("DewarpFlag") == 0 and focal_35 and not altered:
+            lens = _read_lens(head, w, h, alt / gsd)
+        lens_source = LENS_CALIBRATED if lens else LENS_UNKNOWN
+    if lens:
+        gsd = alt / math.sqrt(lens.fx * lens.fy)
+        gsd_source = "xmp_dewarp_data"
+    elif lens_source == LENS_UNKNOWN:
+        warnings.append(
+            "The photo has no lens calibration that can be used, so the way its lens bends the "
+            "picture was not corrected: markers towards the corners may be off by up to about a "
+            "quarter of the flight height, and objects far from the centre get no size."
+        )
+
     return ImageGeo(lat=lat, lon=lon, altitude_m=alt, width_px=w, height_px=h, gsd_m=gsd,
                     yaw_deg=yaw, pitch_deg=-90.0 if pitch is None else pitch,
                     roll_deg=roll, altitude_source=alt_source, yaw_source=yaw_source,
-                    gsd_source=gsd_source, warnings=warnings,
+                    gsd_source=gsd_source, warnings=warnings, lens=lens, lens_source=lens_source,
                     scale_measured=bool(focal_35) and nadir and not altered and alt_source in (
                         "operator_override", "xmp_relative_altitude_level_ground_confirmed"))

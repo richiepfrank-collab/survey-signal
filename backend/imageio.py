@@ -1,12 +1,15 @@
 """Bounded-window image reads for Survey Signal's tiled detection and crop APIs."""
 from __future__ import annotations
 
+import math
 import warnings
 from contextlib import AbstractContextManager
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+from .georef import Lens
 
 GEOTIFF_SUFFIXES = {".tif", ".tiff"}
 
@@ -97,14 +100,53 @@ def open_tile_reader(image_path: str) -> TileReader:
     return PillowTileReader(image_path)
 
 
-def _perspective(size: tuple[int, int], corners: list[tuple[float, float]]) -> list[float]:
-    """Pillow PERSPECTIVE coefficients drawing an image with its corners at these points."""
-    w, h = size
+def _perspective(corners: list[tuple[float, float]],
+                 sources: list[tuple[float, float]]) -> list[float]:
+    """Pillow PERSPECTIVE coefficients that take four output points to four source points."""
     rows, values = [], []
-    for (x, y), (u, v) in zip(corners, ((0, 0), (w, 0), (w, h), (0, h)), strict=True):
+    for (x, y), (u, v) in zip(corners, sources, strict=True):
         rows += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
         values += [u, v]
     return np.linalg.solve(np.array(rows, dtype=float), np.array(values, dtype=float)).tolist()
+
+
+def _draw_without_lens_bend(photo: Image.Image, size: tuple[int, int],
+                            corners: list[tuple[float, float]], lens: dict) -> Image.Image:
+    """Lay an RGBA photo on the ground with its corners at these points and its lens bend undone.
+
+    A bent photo has curved edges on the ground, so each output pixel is looked up on its own.
+    """
+    lens = dict(lens)
+    w, h = lens.pop("width_px"), lens.pop("height_px")
+    lens = Lens(**lens)
+    frame = [lens.straighten(*p, w, h) for p in ((0, 0), (w, 0), (w, h), (0, h))]
+    a, b, c, d, e, f, g, k = _perspective(corners, frame)
+    # Beyond the photo's own corners the lens model means nothing and can fold back into it.
+    reach = 1.001 * max(math.hypot(*p) for p in frame)
+    source = np.asarray(photo, dtype=np.float32)
+    rows, cols = source.shape[:2]
+    out = np.zeros((size[1], size[0], 4), dtype=np.uint8)
+    x = np.arange(size[0]) + 0.5
+    for row in range(size[1]):
+        y = row + 0.5
+        depth = g * x + k * y + 1
+        # Photo corners have a positive depth; ground behind the camera has none.
+        ahead = np.where(depth > 1e-9, depth, np.nan)
+        across, down = (a * x + b * y + c) / ahead, (d * x + e * y + f) / ahead
+        near = np.nan_to_num(np.hypot(across, down), nan=np.inf) <= reach
+        bent_x, bent_y = lens.bend(across[near], down[near])
+        u = (bent_x * lens.fx + w / 2 + lens.cx) * cols / w
+        v = (bent_y * lens.fy + h / 2 + lens.cy) * rows / h
+        inside = (u >= 0) & (u <= cols) & (v >= 0) & (v <= rows)
+        u = np.clip(u[inside] - 0.5, 0, cols - 1)
+        v = np.clip(v[inside] - 0.5, 0, rows - 1)
+        left, top = u.astype(int), v.astype(int)
+        right, bottom = np.minimum(left + 1, cols - 1), np.minimum(top + 1, rows - 1)
+        du, dv = (u - left)[:, None], (v - top)[:, None]
+        colour = ((source[top, left] * (1 - du) + source[top, right] * du) * (1 - dv)
+                  + (source[bottom, left] * (1 - du) + source[bottom, right] * du) * dv)
+        out[row, np.flatnonzero(near)[inside]] = np.rint(colour)
+    return Image.fromarray(out)
 
 
 def render_preview(image_path: str, max_px: int = 2048, rotate_cw_deg: float = 0.0,
@@ -142,8 +184,11 @@ def render_preview(image_path: str, max_px: int = 2048, rotate_cw_deg: float = 0
         scale = min(1.0, max_px / max(wide, high))
         size = (max(1, round(wide * scale)), max(1, round(high * scale)))
         corners = [(x * size[0], y * size[1]) for x, y in outline["corners"]]
+        if outline.get("lens"):
+            return _draw_without_lens_bend(preview, size, corners, outline["lens"])
+        w, h = preview.size
         return preview.transform(size, Image.Transform.PERSPECTIVE,
-                                 _perspective(preview.size, corners),
+                                 _perspective(corners, [(0, 0), (w, 0), (w, h), (0, h)]),
                                  resample=Image.Resampling.BICUBIC)
     if rotate_cw_deg % 360:
         # Pillow rotates counter-clockwise; the expanded corners stay transparent.

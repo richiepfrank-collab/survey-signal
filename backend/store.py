@@ -12,7 +12,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 STATUSES = ("pending", "confirmed", "rejected", "unsure")
 JOB_STATUSES = ("queued", "running", "done", "failed")
 
@@ -78,21 +78,22 @@ def _now() -> str:
 
 
 _OLD_POSITION_WARNING = (
-    "Positioned by an older version of Survey Signal, which could put markers on the wrong side of "
-    "the photo. Check them against the photo, or process it again in a new session.")
+    "Positioned by an older version of Survey Signal, which could put markers metres off, or on "
+    "the wrong side of the photo. Check them against the photo, or process it again in a new session.")
 
 
 def _flag_old_photo_positions(conn: sqlite3.Connection) -> None:
-    """Mark photo positions from before schema 5 as unverified, and their sizes as unknown.
+    """Mark photo positions from before schema 6 as unverified, and their sizes as unknown.
 
-    That code ignored camera tilt and roll, and trusted height above take-off. The stored
+    That code ignored lens bend and, before schema 5, camera tilt and roll. The stored
     positions are kept, because reviewers have seen them, but nothing may call them measured.
     """
     for row in conn.execute("SELECT id, geo FROM images WHERE geo IS NOT NULL").fetchall():
         geo = json.loads(row["geo"])
         if not geo or geo.get("method") != "exif_footprint":
             continue
-        geo["warnings"] = [_OLD_POSITION_WARNING, *geo.get("warnings", [])]
+        if not any(w.startswith("Positioned by an older version") for w in geo.get("warnings", [])):
+            geo["warnings"] = [_OLD_POSITION_WARNING, *geo.get("warnings", [])]
         geo.update(quality="unverified", scale_measured=False)
         conn.execute("UPDATE images SET geo = ? WHERE id = ?", (json.dumps(geo), row["id"]))
         for d in conn.execute("SELECT id, extra FROM detections WHERE image_id = ?",
@@ -120,7 +121,7 @@ class Store:
             if 1 <= found <= 3:  # sessions from before the second detector: it was off
                 conn.execute("ALTER TABLE images ADD COLUMN second_model TEXT")
                 conn.execute("ALTER TABLE images ADD COLUMN second_model_sha256 TEXT")
-            if 1 <= found <= 4:
+            if 1 <= found <= 5:
                 _flag_old_photo_positions(conn)
             for statement in _SCHEMA.split(";\n"):  # executescript would commit first
                 conn.execute(statement)

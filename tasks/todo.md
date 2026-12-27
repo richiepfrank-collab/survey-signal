@@ -874,7 +874,7 @@ Rules set before any result was seen. The position code stays as it is in `a62ae
 - [x] Report the scale error, because it drives the 4 to 80 cm filter, and whether each photo is flagged by default.
 - [x] Count targets that could not be found. Independent review of the measurement before publishing numbers.
 - [x] Draft v0.1.1 release notes and version bump for the user to review. Nothing is published without them.
-- [ ] Correct lens distortion with the calibration stored in each photo (`DewarpData`). Waiting for the user's decision.
+- [x] Correct lens distortion with the calibration stored in each photo (`DewarpData`): next section.
 
 **Review (2026-12-27).** Median error in metres. "Level" is today's code with level ground confirmed, "true" uses the real
 height above each target. The false picks two independent checkers found are taken out.
@@ -904,3 +904,43 @@ height above each target. The false picks two independent checkers found are tak
   for the 6.8. GF8 is left out: the sheet lacks its coordinates.
 - **Mistakes caught in the measuring:** crops that cut off photo corners (first medians 5 instead of 6.8), name cards and
   stones taken for discs, and neighbouring targets mixed up.
+
+## 2026-12-27 — Lens distortion fix
+
+- [x] Undo lens bend for positions, sizes, map outline and the photo drawn on the map, from `DewarpData` with `DewarpFlag` 0.
+- [x] Flag photos with no usable record. Give no size beyond half the centre-to-corner distance: measured change up to there
+      was 3% or less on the Phantom 4 RTK.
+- [x] Flag positions in sessions from development builds (schema 5) as older.
+- [x] Tests against a projection written separately; corners included.
+- [x] Score the EuroSDR targets again with the app's own code, and check a second camera without surveyed points.
+- [x] Independent review, then a pull request for the user to merge.
+
+**Review (2026-12-27).** Median error in metres with the app's code after the fix, on the same sightings as above:
+
+| Photos | Level, before | Level, after | True, before | True, after |
+|---|---|---|---|---|
+| P4 RTK, straight down | 6.8 (max 37.0) | 4.5 (max 24.9) | 2.6 (max 18.2) | 1.5 (p90 2.4, max 4.8) |
+| P4 RTK, tilted 20 degrees | 7.3 | 5.5 | 2.3 | 1.6 |
+| P4 RTK, tilted 45 degrees, nearest targets | 6.4 | 6.3 | 1.8 | 1.8 |
+| P4, ordinary GPS, straight down | 5.7 (max 34.2) | 4.4 (max 25.8) | 2.4 (max 18.7) | 2.7 (max 14.5) |
+| P4, ordinary GPS, tilted 20 degrees | 6.4 | 5.1 | 3.2 | **4.3, worse** |
+| P4, ordinary GPS, tilted 45 degrees | 5.7 | 5.7 | 2.4 | **3.0, worse** |
+| P1 (no calibration in the photo) | 2.3, 2.1 | unchanged | 2.2, 2.6 | unchanged |
+
+- The worse rows are one flight with ordinary GPS whose position drifts by metres; there the bend had partly hidden the
+  drift. Its picks were not checked by eye. The RTK flight, where drift cannot hide anything, improves or stays level.
+- The fault was found on these photos, so they are not an independent test of the idea. The correction uses the camera's
+  numbers only, nothing fitted to the targets.
+- **Mavic 3E, no surveyed points:** three overlapping photos of another site were matched in pairs. Fitting one flat
+  surface leaves a median misfit of 8.5, 7.5 and 14.8 px as taken, 5.6, 4.5 and 6.8 px with the bend removed, and 12.6, 11.8
+  and 22.9 px with it applied the wrong way. The ground there is not flat, so some misfit remains.
+- **Two independent reviewers** agreed with OpenCV to 2e-10 and found one serious fault: of the two real Phantom 4 RTK calibrations
+  at hand, one was refused for the whole photo because its formula stops 40 pixels short of the corners. Such photos are
+  now corrected; the last few pixels take the last position the formula reaches, and give no size. No surveyed points were
+  available for that drone. They also found safeguards without tests; the ones that matter now have one.
+- **Known and left:** near a corner a box's middle lines run past a round object, so its size reads up to 25% too large (36%
+  at 8 degrees of tilt). A 60 cm object there could be hidden by the optional size filter, which counts what it hides.
+- The corners of a Phantom 4 photo tilted 45 degrees now look 82 to 83 degrees from straight down, so the limit beyond which
+  there is no position went from 80 to 83. Without that, these photos were no longer drawn on the map.
+- **Cost of being honest:** Phantom 4 Pro, P1 and Autel photos record no lens data, so they are always unverified now, even
+  though 35 Autel targets were 0.7 m off. No photo marked as corrected in the camera (`DewarpFlag` 1) was available to test.

@@ -12,8 +12,11 @@ and a missing marker means nothing.
 
 - **Mirrored markers.** Some mapping flights report the camera as rolled by 180°. Markers landed on the opposite side of
   the photo, with no warning.
-- **Tilted cameras.** A camera up to 10° off straight down was treated as pointing straight down, with no warning. Markers and the photo
-  drawn on the map now allow for the tilt.
+- **Tilted cameras.** A camera up to 10° off straight down was treated as pointing straight down, with no warning.
+  Markers and the photo drawn on the map now allow for the tilt.
+- **Lens distortion.** Wide lenses bend the picture, which moved markers by up to about 15 m near the corners from 55 m up
+  and made objects there look 16 to 22% too small. This is now corrected with the calibration DJI stores in the photo.
+  Photos without one are flagged, and objects far from their centre get no size.
 - **Autel photos.** Their height and direction are now read. Before, positions were flagged but far off.
 - **Height above take-off** is no longer trusted as height above the ground.
 - **Cropped, resized or zoomed photos** are flagged when their camera data shows it.
@@ -26,15 +29,20 @@ Typical (median) distance between a marker and its surveyed target:
 | Photos | v0.1.0 | v0.1.1 | v0.1.1 with the exact height of each target |
 | --- | --- | --- | --- |
 | Zenmuse P1, camera reported as rolled 180° (27 views of 7 targets) | 33.5 m | 2.3 m | 2.2 m |
-| Phantom 4 RTK, tilted 20° (254 views, mostly nearer targets) | 27.5 m | 7.3 m | 2.3 m |
-| Phantom 4 RTK, straight down (1,597 views of 58 targets) | 6.8 m | 6.8 m, worst 37 m | 2.6 m, worst 18 m |
-| Phantom 4, ordinary GPS, straight down (1,486 views of 58 targets) | 5.6 m | 5.7 m, worst 34 m | 2.4 m, worst 19 m |
+| Phantom 4 RTK, tilted 20° (254 views, mostly nearer targets) | 27.5 m | 5.5 m | 1.6 m |
+| Phantom 4 RTK, straight down (1,597 views of 58 targets) | 6.8 m | 4.5 m, worst 25 m | 1.5 m, worst 5 m |
+| Phantom 4, ordinary GPS, straight down (1,486 views of 58 targets) | 5.6 m | 4.4 m, worst 26 m | 2.7 m, worst 15 m |
 
 - The site is an old quarry with 28 m of height difference, and level ground was confirmed although it is not level. That is
-  the main cause of the 6.8 m. Without that setting, every one of these photos is marked *unverified*.
+  the main cause of the 4.5 m. Without that setting, every one of these photos is marked *unverified*.
 - On nearly level ground, Autel photos were 0.7 m off (35 targets) and DJI photos with ordinary GPS about 3 m (10 views).
   The Autel photos were used while making the fix.
-- In photos tilted by 45°, far targets are typically 25 m off or more on this ground. Such photos always stay *unverified*.
+- Lens distortion was found and fixed with the help of these same photos. The correction itself comes from the camera, not
+  from the targets, and three Mavic 3E photos of another site also fit together better with it.
+- With ordinary GPS, the lens correction helps towards the edges but not in the middle, where GPS drift matters more. Tilted
+  photos from that flight came out about 1 m worse with it when the exact heights were used.
+- In photos tilted by 45°, far targets were typically 25 m off before the lens fix, and they are still the least certain. Such
+  photos always stay *unverified*.
 
 ## New
 
@@ -55,7 +63,8 @@ Typical (median) distance between a marker and its surveyed target:
 - The detector is still a generic one, not trained on mines. In one real 12 m drone survey image it found 87 of 131 items
   but only 2 of 18 PFM-1 "butterfly" mines (`models/README.md`).
 - One height is used for the whole photo, so slopes shift markers and change sizes.
-- **Lens distortion is not corrected**, and there is no warning. On the Phantom 4 RTK it moves markers by about 5 m at 40 to
-  50 m from the photo centre and about 15 m at the far corners, from 55 m up, and makes objects there look 16 to 22% too
-  small. Trust the middle of each photo most, and do not rely on the size filter near the corners.
+- Many cameras do not record their lens distortion: the Phantom 4 Pro, Zenmuse P1 and Autel photos we tested do not. Their
+  photos are now always *unverified*. Trust the middle of each photo most.
+- Right at the corners of a corrected photo, sizes can read up to about a third too large, so the size filter could hide a
+  60 cm object there.
 - 16:9 photos from a Phantom 4 Pro come out about 5% too large.
