@@ -1045,5 +1045,28 @@ Looked at before these rules: crops round the points of regions 2 and 4, to chec
 **On hold (2026-12-27):** the user decided that nothing about the outcome is published until the data's owners answer about terms. Do not add
 results, pictures, positions or labels from ROCX 2025 to this repository, a pull request or a release before that.
 
-- [ ] The user sends the question about terms (email drafted).
+- [x] The user sends the question about terms (sent 2026-12-27; waiting for the answer).
 - [ ] After the answer: publish the result as the terms allow, good or bad.
+
+## 2026-12-27 — Train the second detector on PFM-1 of more colours and sources
+
+Goal: find PFM-1 that do not come from the group that supplied the training photos. So far all training mines did. The user agreed to use two
+sets that were test sets until now: the "honors thesis" photos (CC BY 4.0) and phartmann04 (CC0). They are no longer tests.
+**Rules set before any training:**
+
+- [x] **Photos:** only those looking steeply down, sorted earlier in two passes that saw no detections: 121 thesis photos (80 scenes) and 32 green ones. 20
+      thesis scenes (27 photos) and 6 green ones are held out for choosing checkpoints. 21 training photos are left out: a white paper tag on the
+      mine gives it away (19), or the cut-out is broken (2).
+- [ ] **Set:** `scripts/build_drone_set.py --phone`, with the dry ground of the last run: each phone photo in three directions, and half of the
+      pasted PFM-1 cut out of these photos, three quarters of them repainted in olive, brown, sand, grey or green. The rest as before.
+- [ ] **Training:** the settings of the earlier seeds (600 steps, generic model as the start). Best epoch by PFM-1 on the held-out photos, now
+      gravel plus phone. Three seeds, all reported; the one with the best score is judged.
+- [ ] **Pass, all three needed**, generic model plus the new one at 0.15:
+      1. ROCX 2025, another source seen from a drone: at least 10 more of the 110 PFM-1 than the generic model at the same effort, the rule
+         set for seed 1. The outcome stays private until the owners answer about terms.
+      2. Dry ground: at most 2.1 times the generic candidates on at least five of the ten mosaics, as before.
+      3. Old finds kept: at least 14 of 18 in DRC 3-1, 8 of 10 in 19-1 and 47 of 57 on dry grass.
+- [ ] Also shown: SULAND_v2 USA at 30 px, other items, and the strongest candidates viewed.
+
+Limits known beforehand: the plan was made after the ROCX run was seen, so ROCX is not a fully blind test of it; the held-out phone photos show the same few
+mines as the training ones; the thesis photos may come from the college that filmed SULAND_v2 USA. If it passes it stays experimental and off by default.

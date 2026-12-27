@@ -14,7 +14,12 @@ out the same way are pasted beside them without a label, so that a pasted edge i
 ``dry`` is optional: GeoTIFF windows of stony or sandy ground, named after their GeoNadir survey.
 When given, it supplies half of the pasted and half of the empty images.
 
-Validation holds real photos only: the gravel flight, plus object-free windows of a garden that
+``--phone`` is optional: photos of PFM-1 from other sources, looking steeply down, as two YOLO
+splits (``train/`` and ``val/``, class 0 = PFM-1) that share no scene. Training gets each photo
+in three directions, and half of the pasted PFM-1 are cut out of them, most of them repainted in
+another colour that these mines have.
+
+Validation holds real photos only: the gravel flight, any ``--phone`` ones, plus object-free windows of a garden that
 training never sees. Nothing from it is cut out or pasted. The DRC images and SULAND_v2's
 ``data-ood`` are final tests and are refused as input.
 """
@@ -36,13 +41,14 @@ from scipy.spatial import ConvexHull
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from yolo_data import IMAGE_SUFFIXES, Box, Record, boxes_in_crop
+from yolo_data import IMAGE_SUFFIXES, Box, Record, boxes_in_crop, load_split
 
 CLASSES = ["PFM-1", "KSF Casing"]
 TILE = 1024
 VAL_FLIGHT = "6_Test"
 VAL_BACKGROUND = "Freiham"  # this garden, on every date, is kept for validation
-PHOTO_MM_PER_PX = 120 / 46  # a PFM-1 is about 120 mm long and 46 px in these photos
+MINE_PX = 46  # length of a PFM-1 in the photos of Dataset 8; other cut-outs are brought to it
+PHOTO_MM_PER_PX = 120 / MINE_PX  # a PFM-1 is about 120 mm long
 MAX_SHIFT = 400  # smaller than half a photo, so the centred item is never mirrored into view
 MIN_SOLIDITY = 0.78
 # Items cut by the photo's edge that Dataset 9 leaves out (found by viewing every photo).
@@ -53,6 +59,10 @@ UNLABELLED: dict[str, Box] = {
     "SplitDataset_2019_12_19_878994_fflu": (1, 0, 605, 62, 640),
     "SplitDataset_2019_12_19_910109_tuiv": (1, 0, 605, 62, 640),
 }
+# Colours of PFM-1 bodies, read off the phone photos: olive, dark green, brown, dark brown, sand,
+# grey, grey-green, bright green.
+PAINTS = [(105, 105, 75), (70, 85, 70), (110, 88, 68), (78, 62, 52), (178, 158, 125),
+          (135, 132, 135), (125, 138, 122), (110, 190, 125)]
 FORBIDDEN = {"drc", "data-ood"}
 # Dry-ground mosaics on which false alarms are counted (models/README.md).
 DRY_TESTS = {"7879", "8062", "577", "587", "862", "863", "864", "kal1", "kal2", "kal3"}
@@ -182,6 +192,46 @@ def distractors(image: Image.Image, boxes: list[Box], limit: int = 6) -> list[Cu
     return out
 
 
+def phone_cut_outs(record: Record) -> list[Cutout]:
+    """The PFM-1 in a photo of unknown scale, each brought to the size it has in Dataset 8."""
+    out = []
+    with Image.open(record.image) as opened:
+        photo = opened.convert("RGB")
+    for cls, *box in record.boxes:
+        longest = max(box[2] - box[0], box[3] - box[1])
+        if longest < MINE_PX / 2:
+            continue  # too coarse to enlarge
+        # The cut-out's filters are set for items of about this size.
+        shrink = min(1.0, 2 * MINE_PX / longest)
+        size = round(photo.width * shrink), round(photo.height * shrink)
+        cut = cut_out(photo.resize(size, Image.Resampling.LANCZOS),
+                      tuple(v * shrink for v in box), cls)
+        if cut:
+            scale = MINE_PX / max(cut.pixels.size)
+            size = max(3, round(cut.pixels.width * scale)), max(3, round(cut.pixels.height * scale))
+            out.append(Cutout(cut.pixels.resize(size, Image.Resampling.LANCZOS), cls))
+    return out
+
+
+def repaint(cut: Cutout, rng: random.Random) -> Cutout:
+    """The same item in another of the PAINTS, with its shading. Mostly bright mines stand out
+    enough to be cut out, so without this the dull ones would be missing from the pasted items."""
+    pixels = np.asarray(cut.pixels).astype(float)
+    shade = pixels[..., :3].mean(axis=-1)  # of the light only, else highlights turn pink
+    shade /= max(1.0, float(np.median(shade[pixels[..., 3] > 200])))
+    pixels[..., :3] = shade[..., None] * np.array(rng.choice(PAINTS))
+    return Cutout(Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8)), cut.cls)
+
+
+def turned(image: Image.Image, boxes: list[Box], quarters: int) -> tuple[Image.Image, list[Box]]:
+    """The photo and its boxes after ``quarters`` quarter turns to the left."""
+    for _ in range(quarters):
+        width = image.width
+        image = image.transpose(Image.Transpose.ROTATE_90)
+        boxes = [(c, y1, width - x2, y2, width - x1) for c, x1, y1, x2, y2 in boxes]
+    return image, boxes
+
+
 def tint(pixels: np.ndarray, rng: random.Random) -> np.ndarray:
     """A random colour cast, because these mines are also made in green and brown. Near-white
     parts, such as the end of the fuse, keep their colour."""
@@ -193,10 +243,10 @@ def tint(pixels: np.ndarray, rng: random.Random) -> np.ndarray:
 def paste(canvas: Image.Image, cut: Cutout, scale: float, rng: random.Random,
           taken: list[tuple[float, float, float, float]]) -> Box | None:
     """Paste ``cut``, turned and scaled, clear of ``taken``; returns its tight box."""
-    turned = cut.pixels.rotate(rng.uniform(0, 360), Image.Resampling.BICUBIC, expand=True)
-    size = max(3, round(turned.width * scale)), max(3, round(turned.height * scale))
-    turned = turned.resize(size, Image.Resampling.LANCZOS)
-    visible = np.asarray(turned.getchannel("A")) > 127
+    item = cut.pixels.rotate(rng.uniform(0, 360), Image.Resampling.BICUBIC, expand=True)
+    size = max(3, round(item.width * scale)), max(3, round(item.height * scale))
+    item = item.resize(size, Image.Resampling.LANCZOS)
+    visible = np.asarray(item.getchannel("A")) > 127
     if not visible.any():
         return None
     rows, cols = np.flatnonzero(visible.any(1)), np.flatnonzero(visible.any(0))
@@ -211,8 +261,8 @@ def paste(canvas: Image.Image, cut: Cutout, scale: float, rng: random.Random,
     # Part of the way towards the brightness of the ground it lands on.
     under = np.asarray(canvas.crop((x, y, x + size[0], y + size[1])).convert("L")).mean()
     gain = min(1.25, max(0.6, (under / 125) ** 0.5)) * rng.uniform(0.85, 1.15)
-    colour = tint(np.asarray(turned.convert("RGB")) * gain, rng)
-    canvas.paste(Image.fromarray(colour), (x, y), turned.getchannel("A"))
+    colour = tint(np.asarray(item.convert("RGB")) * gain, rng)
+    canvas.paste(Image.fromarray(colour), (x, y), item.getchannel("A"))
     taken.append(box)
     return (-1 if cut.cls is None else cut.cls, *(float(v) for v in box))
 
@@ -271,8 +321,9 @@ def save(out: Path, split: str, name: str, image: Image.Image, boxes: list[Box])
 
 
 def build(photos: Path, labels: Path, backgrounds: dict[str, Path], out: Path,
-          pasted: int = 600, empty: int = 300, val_empty: int = 36, seed: int = 0) -> dict:
-    for path in (photos, labels, *backgrounds.values()):
+          pasted: int = 600, empty: int = 300, val_empty: int = 36, seed: int = 0,
+          phone: Path | None = None) -> dict:
+    for path in (photos, labels, *backgrounds.values(), *([phone] if phone else [])):
         if FORBIDDEN & {part.lower() for part in path.resolve().parts}:
             raise ValueError(f"{path} is final-test imagery and must not be trained on")
     if out.exists() and any(out.iterdir()):
@@ -300,6 +351,24 @@ def build(photos: Path, labels: Path, backgrounds: dict[str, Path], out: Path,
     by_class = [[c for c in items if c.cls == k] for k in range(len(CLASSES))]
     if not all(by_class) or not clutter:
         raise ValueError("Too few items could be cut out of the training photos")
+
+    phone_mines: list[Cutout] = []
+    if phone:
+        splits = {split: load_split(phone / split) for split in ("train", "val")}
+        if any(b[0] != 0 for records in splits.values() for r in records for b in r.boxes):
+            raise ValueError(f"{phone}: every box must be class 0, PFM-1")
+        for split, records in splits.items():
+            for record in records:
+                with Image.open(record.image) as opened:
+                    image = opened.convert("RGB")
+                quarters = [0] if split == "val" else rng.sample(range(4), 3)
+                for q in quarters:
+                    save(out, split, f"phone/{record.image.stem}_{q}",
+                         *turned(image, record.boxes, q))
+            counts[f"{split}_phone"] = len(records) * len(quarters)
+        phone_mines = [c for r in splits["train"] for c in phone_cut_outs(r)]
+        if not phone_mines:
+            raise ValueError(f"{phone}: no PFM-1 could be cut out")
 
     pool = {kind: sorted(p for p in folder.rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
             for kind, folder in backgrounds.items()}
@@ -337,6 +406,11 @@ def build(photos: Path, labels: Path, backgrounds: dict[str, Path], out: Path,
         scale = PHOTO_MM_PER_PX / mm * rng.uniform(0.9, 1.15)
         window = match_sharpness(window, scale)
         chosen = [rng.choice(by_class[int(rng.random() < 0.15)]) for _ in range(rng.randint(1, 3))]
+        if phone_mines:
+            for k, cut in enumerate(chosen):
+                if cut.cls == 0 and rng.random() < 0.5:
+                    cut = rng.choice(phone_mines)
+                    chosen[k] = repaint(cut, rng) if rng.random() < 0.75 else cut
         chosen += [rng.choice(clutter) for _ in range(rng.randint(2, 6))]
         boxes = [b for b in (paste(window, c, scale, rng, taken) for c in chosen) if b]
         save(out, "train", f"pasted/{kind}_{i:04d}", window, [b for b in boxes if b[0] >= 0])
@@ -360,6 +434,8 @@ def build(photos: Path, labels: Path, backgrounds: dict[str, Path], out: Path,
                "clutter_cutouts": len(clutter), "validation_flight": VAL_FLIGHT,
                "validation_garden": VAL_BACKGROUND,
                "background_files": {k: len(v) for k, v in train.items()}}
+    if phone:
+        summary["phone_cutouts"] = len(phone_mines)
     (out / "manifest.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
 
@@ -370,6 +446,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--labels", required=True, type=Path, help="Dataset 9 (Annotations)")
     p.add_argument("--background", required=True, action="append", metavar="KIND=DIR",
                    help="munich (required), canola, vaste or dry, with its folder; repeatable")
+    p.add_argument("--phone", type=Path, metavar="DIR",
+                   help="photos of PFM-1 from other sources, as YOLO splits DIR/train and DIR/val")
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--pasted", type=int, default=600)
     p.add_argument("--empty", type=int, default=300)
@@ -382,8 +460,8 @@ def main(argv: list[str] | None = None) -> None:
             p.error(f"--background {entry}: use munich=DIR, canola=DIR, vaste=DIR or dry=DIR")
         backgrounds[kind] = Path(folder)
     try:
-        print(json.dumps(build(args.photos, args.labels, backgrounds, args.out,
-                               args.pasted, args.empty, seed=args.seed), indent=2))
+        print(json.dumps(build(args.photos, args.labels, backgrounds, args.out, args.pasted,
+                               args.empty, seed=args.seed, phone=args.phone), indent=2))
     except ValueError as exc:
         p.error(str(exc))
 
