@@ -616,6 +616,53 @@ Limits: no mines here, so the mosaics say nothing about finding them; a PFM-1 wo
 That the ground holds no mines rests on where it is, not on a check. Five of the ten places are in the US. Ranges resample tiles
 within a mosaic, not places.
 
+### Retrained with dry ground (2026-12-27): no improvement, keep seed 1
+
+Three new runs with exactly the settings of seeds 1 to 3, but with half of the pasted and half of the empty training images on dry
+ground: 440 windows from 11 open surveys, none within 100 km of the ten mosaics above (`data/README.md`). The pass rules were
+written before training (`tasks/todo.md`), and the run with the best gravel score, run 3, is the one judged.
+
+Generic model plus each second detector at 0.15. Dry-ground and DRC counts use the 4 to 80 cm filter. In brackets: the generic model
+alone at the same review effort.
+
+| | Needed | Old seed 1 | Old seed 2 | Old seed 3 | New run 1 | New run 2 | **New run 3** |
+|---|---|---|---|---|---|---|---|
+| Score on the gravel flight | | 0.572 | 0.451 | 0.502 | 0.466 | 0.478 | **0.487** |
+| Mosaics at or under 2.1 times the generic candidates | 5 of 10 | 2 | 5 | 5 | 2 | 4 | **2** |
+| Candidates added per tile, median mosaic | | 2.3 | 1.7 | 1.1 | 2.6 | 1.0 | **6.0** |
+| PFM-1 in DRC 3-1, of 18 | 14 | 16 (5) | 13 (2) | 14 (3) | 15 (3) | 11 (2) | **14 (3)** |
+| PFM-1 in DRC 19-1, of 10 | 8 | 9 (6) | 9 (6) | 8 (6) | 9 (6) | 9 (6) | **9 (6)** |
+| PFM-1 on dry grass, of 57 | 47 | 50 (47) | 48 (47) | 48 (46) | 48 (47) | 46 (47) | **47 (47)** |
+| Thesis photos, 30 px, of 135 | lead of 6 | 60 (48) | 56 (45) | 57 (47) | 59 (45) | 46 (43) | **58 (48)** |
+| Thesis photos, 43 px, of 135 | lead of 5 | 68 (58) | 68 (57) | 61 (56) | 68 (56) | 59 (56) | **70 (57)** |
+| Other items in 3-1 / 19-1, of 113 / 21 | | 94 / 16 | 96 / 14 | 98 / 15 | 98 / 16 | 95 / 12 | **96 / 16** |
+
+- **Failed.** Run 3 keeps the PFM-1 but adds 6.0 candidates per dry tile, more than twice as many as seed 1. Neither other new run
+  passes: run 1 is about as noisy as seed 1, and run 2 is quieter but finds fewer PFM-1.
+- **Dry ground in training made no visible difference.** The three new runs differ from each other more than from the old ones, so chance in a
+  600-step run outweighs the change of pictures. Longer runs or other settings were not tried.
+- **What run 3 marks** (its eight strongest per mosaic viewed): pale stones with a shadow, yellow flowers, dark balls or cans,
+  survey markers and glare. None looked like a mine.
+- **The gravel score gives no warning of false alarms.** The best score in each set belongs to its noisiest model. That flight has
+  18 mines and parts, and 36 empty tiles of one kind of ground.
+
+**Old seed 3 meets every limit, but is not a better choice.** This was noticed only after seeing the scores, so it was checked on
+the 11 training surveys, which no old seed was trained on, with a rule set first (at most 2.1 times on at least 6 of 11). It held on 8;
+seed 2 did on 7 and seed 1 on 6, so these places are easier. Seed 3 marks less of everything, though, and a slightly higher
+cut-off for seed 1 does the same or better:
+
+| Second detector | Added on the ten mosaics / the 11 surveys | PFM-1 found, all five tests (of 355; the thesis mines count twice, at two sizes) |
+|---|---|---|
+| Seed 1 at 0.15 (the app) | 1,564 / 1,265 | 203 |
+| Seed 1 at 0.17 | 1,129 / 986 | 197 |
+| Seed 3 at 0.15 | 1,178 / 717 | 188 |
+| Seed 1 at 0.20 | 700 / 691 | 187 |
+
+Seed 1 at 0.15 stays the recommended second detector, experimental and off by default, because it finds the most PFM-1. The cost
+in false alarms on dry ground stands. The limits of the section above apply here too, and all these test images have now been
+used for many comparisons. SHA-256, not published: run 1 `4de4e61d1bca4a6d406885371b778a89c2583073ebd73aa85f0ede49d3effb29`, run 2
+`956f15af0e137c2744de32ca28d5dc646014e3095701be515ae0b6f956b99dd3`, run 3 `a2a908fd308550b60f3387a9123ca0a6d28050e81a227aec62552ef9f2501e1a`.
+
 ## Fine-tuned model (2026-12-25): do not use
 
 > Trained with the loss fault described above, found on 2026-12-26. The fault does not explain its

@@ -995,16 +995,30 @@ Rules set before any detector ran on these pictures.
 
 Goal: fewer false alarms on dry ground without losing PFM-1. Rules set before any training.
 
-- [ ] **Pictures:** 40 windows of 1024 px from each of 11 GeoNadir surveys (CC BY 4.0) of red sand, spinifex, clay, gravel, rock and
+- [x] **Pictures:** 40 windows of 1024 px from each of 11 GeoNadir surveys (CC BY 4.0) of red sand, spinifex, clay, gravel, rock and
       steppe: 59, 62, 64, 66, 3681 (Australia), 12810, 15851, 17816 (Arizona), 9875 (California), 18167 (Argentina), 20161 (Lesotho).
       None within 100 km of a mosaic on which false alarms are counted; the builder refuses those mosaics.
-- [ ] **Set:** `scripts/build_drone_set.py` with `--background dry=...` and `--empty 450`: dry ground is half of the pasted and half of the
+- [x] **Set:** `scripts/build_drone_set.py` with `--background dry=...` and `--empty 450`: dry ground is half of the pasted and half of the
       empty images. Real photos, validation, pasted total and everything else as before.
-- [ ] **Training:** exactly the settings of seeds 1 to 3 (600 steps, generic model as the start, best epoch by PFM-1 on the gravel
+- [x] **Training:** exactly the settings of seeds 1 to 3 (600 steps, generic model as the start, best epoch by PFM-1 on the gravel
       flight). Three seeds, all reported, since seeds differ. The one with the best gravel score is judged, as before.
-- [ ] **Pass, both needed**, generic model plus the new one at 0.15:
+- [x] **Pass, both needed**, generic model plus the new one at 0.15:
       - Dry ground: at most 2.1 times the generic candidates on at least five of the ten mosaics (4 to 80 cm), as before.
       - PFM-1 kept: at least 14 of 18 in DRC 3-1 and 8 of 10 in 19-1, at least 47 of 57 on dry grass, and on the thesis photos a lead
         over the generic model at equal effort of at least 6 at 30 px and 5 at 43 px (half of seed 1's).
-- [ ] Also shown: other items, seeds 1 to 3 of the old set on the dry mosaics, and the strongest candidates viewed.
+- [x] Also shown: other items, seeds 1 to 3 of the old set on the dry mosaics, and the strongest candidates viewed.
 - If it passes it replaces seed 1 as the recommended second detector, still experimental and off by default.
+- [x] **Added after the scores were seen, rule set before running:** old seed 3 happens to meet every limit above on the test images, but
+      it was noticed among six models there, so that proves nothing. Count false alarms for old seeds 1 to 3 on the 440 windows of the
+      11 surveys above, which none of them was trained on. Seed 3 holds up if it stays at or under 2.1 times the generic candidates
+      on at least 6 of the 11.
+
+**Review (2026-12-27): failed, seed 1 stays.** Table and limits in `models/README.md`.
+
+- Reference check first: the generic model and seed 1 gave the recorded counts again on all ten mosaics and the thesis photos.
+- Judged run 3 (best gravel score, 0.487): 2 of 10 mosaics within the limit, 5 needed. PFM-1 kept: 14 of 18, 9 of 10, 47 of 57,
+  leads of 10 and 13. Runs 1 and 2 fail as well (2 and 4 mosaics; run 2 also loses PFM-1).
+- The three new runs differ from each other more than from the old ones, so the dry pictures made no visible difference.
+- Old seed 3 held up on the 11 surveys it was not trained on (8 of 11, 6 needed), but so did seed 1 (6 of 11). Seed 1 at a cut-off of
+  0.17 to 0.20 gives the same trade, so there is no reason to switch.
+- Not done: longer runs, other mixes, or a checkpoint score that counts false alarms.
