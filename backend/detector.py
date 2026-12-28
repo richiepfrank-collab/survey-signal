@@ -11,10 +11,32 @@ from .imageio import open_tile_reader
 
 TILE = 1024
 OVERLAP = 128
-DEFAULT_CONF = float(os.environ.get("MINEMARK_CONF", "0.15"))
+
+
+def _cutoff(name: str) -> float | None:
+    """A confidence cut-off from the environment, or None when it is not set.
+
+    A value such as 20 (for 0.20) would leave a detector finding nothing without a
+    word, so anything outside 0 to 1 stops the app.
+    """
+    if not (text := os.environ.get(name, "").strip()):
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        value = -1.0
+    if not 0 <= value < 1:
+        raise RuntimeError(f"{name} must be a number from 0 up to, not including, 1, for example "
+                           f"0.15; got {text!r}.")
+    return value
+
+
+DEFAULT_CONF = 0.15 if (_conf := _cutoff("MINEMARK_CONF")) is None else _conf
 MODEL_PATH = os.environ.get("MINEMARK_MODEL")
 # Optional experimental detector that runs beside the main one and never replaces it.
 SECOND_MODEL_PATH = os.environ.get("MINEMARK_SECOND_MODEL") or None
+# The second detector's own cut-off; None means the same as the main detector's.
+SECOND_CONF = _cutoff("MINEMARK_SECOND_CONF")
 
 # Which detector proposed a candidate; stored in ``Detection.extra["found_by"]``.
 MAIN, SECOND = "main", "second"
@@ -212,10 +234,12 @@ def detect_image(image_path: str, conf: float = DEFAULT_CONF,
     model. ``progress`` is called after every tile, skipped ones included. When a
     second detector is configured, both run on every tile and a place found by both
     becomes one detection whose ``extra["found_by"]`` lists what each one said.
+    ``conf`` is the main detector's cut-off, and the second one's too unless
+    ``MINEMARK_SECOND_CONF`` gives it its own.
     """
-    detectors = [(MAIN, *get_model())]
+    detectors = [(MAIN, conf, *get_model())]
     if second := get_second_model():
-        detectors.append((SECOND, *second))
+        detectors.append((SECOND, conf if SECOND_CONF is None else SECOND_CONF, *second))
     with open_tile_reader(image_path) as image:
         step = TILE - OVERLAP
         found: dict[str, list[Detection]] = {name: [] for name, *_ in detectors}
@@ -227,8 +251,8 @@ def detect_image(image_path: str, conf: float = DEFAULT_CONF,
             if image.has_data(tx, ty, TILE, TILE):
                 tile = image.read_rgb(tx, ty, TILE, TILE)
                 if tile.size:
-                    for name, *loaded in detectors:
-                        found[name] += _detect_tile(tile, tx, ty, conf, name, *loaded)
+                    for name, cutoff, *loaded in detectors:
+                        found[name] += _detect_tile(tile, tx, ty, cutoff, name, *loaded)
             else:
                 skipped += 1
             if progress:

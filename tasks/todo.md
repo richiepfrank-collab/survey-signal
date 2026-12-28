@@ -1112,4 +1112,15 @@ at 0.15. Table and limits in `models/README.md`.
 - **Checks:** the runner first gave exactly the recorded result on an old mosaic; all 12 places gave 60 windows, so none was replaced; a second
   count without the app's merging code gives the same totals; the strongest marks were viewed at every place.
 - The builder now refuses these places as training background.
-- [ ] Next, if the user agrees: a separate cut-off for the second detector in the app, so that run 2 can run at 0.20.
+- [x] Next, if the user agrees: a separate cut-off for the second detector in the app (they agreed; next section).
+
+## 2026-12-27 — A separate cut-off for the second detector
+
+- [x] `MINEMARK_SECOND_CONF`, off by default: without it the second detector uses the main cut-off, as before.
+- [x] A cut-off outside 0 to 1, or not a number, stops the app. Before, `MINEMARK_CONF=20` would have found nothing without a word.
+- [x] `/api/config` reports both cut-offs.
+- [x] Tests for each cut-off on its own detector, the default, zero and bad values; README, `models/README.md` and `AGENTS.md`.
+- [x] The real app with run 2 at 0.20: same candidates as the recorded test on 20 of 20 pictures (67 in total).
+
+**Review.** No change for anyone who does not set it. Exports give each candidate's confidence and the model checksums, but not the
+cut-offs used, for either detector; that was so before and is not changed here.

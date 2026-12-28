@@ -2,7 +2,7 @@
 
 Model binaries are never committed. Survey Signal loads only a local model directory
 supplied through `MINEMARK_MODEL` (and, optionally, an experimental second one through
-`MINEMARK_SECOND_MODEL`); it never downloads weights while serving.
+`MINEMARK_SECOND_MODEL`, with its own cut-off in `MINEMARK_SECOND_CONF`); it never downloads weights while serving.
 
 ## Staged baseline
 
@@ -729,8 +729,9 @@ plus the second detector at the cut-off shown, 4 to 80 cm:
 - **What it marks** (eight strongest per place viewed): stones, mostly with a shadow, dark patches, pieces of wood, foil and other litter. None
   looked like a mine.
 
-**Run 2 at 0.20 is now the recommended second detector**, still experimental and off by default. The app has only one cut-off for both
-detectors (`MINEMARK_CONF`), so it cannot run this pair yet; it needs a separate setting first.
+**Run 2 at 0.20 is now the recommended second detector**, still experimental and off by default. Set `MINEMARK_SECOND_CONF=0.20`; the
+main detector keeps its own cut-off (`MINEMARK_CONF`, 0.15). Run through the real upload path on 20 of these windows (Arizona), the app gave
+the same 67 candidates as the test, picture by picture.
 
 Limits: no known mines at these places, so this says nothing about finding them, and that they hold none rests on where they are. Five of
 the 12 places are mixed ground with plants, buildings or tracks, because too few clearly dry ones were found. At 4.7 to 9.4 mm per pixel a

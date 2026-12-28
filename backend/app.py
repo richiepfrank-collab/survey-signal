@@ -75,6 +75,9 @@ def config():
         "model_sha256": detector.model_identity()["sha256"],
         "second_model": second.get("path"),
         "second_model_sha256": second.get("sha256"),
+        "conf": detector.DEFAULT_CONF,
+        "second_conf": (detector.DEFAULT_CONF if detector.SECOND_CONF is None
+                        else detector.SECOND_CONF) if second else None,
         "basemap_url": os.environ.get("MINEMARK_BASEMAP_URL") or None,
         "basemap_attribution": os.environ.get("MINEMARK_BASEMAP_ATTRIBUTION", ""),
     }

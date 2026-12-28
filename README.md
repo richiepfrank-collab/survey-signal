@@ -51,18 +51,24 @@ only 6 of 28 PFM-1 "butterfly" mines at the default cut-off. It does much better
 grass, where a second model adds little. A second model can run beside it:
 
 ```bash
-MINEMARK_MODEL=models/rtdetr-r18vd MINEMARK_SECOND_MODEL=models/pfm1-second-detector-seed1 minemark serve
+MINEMARK_MODEL=models/rtdetr-r18vd MINEMARK_SECOND_MODEL=models/pfm1-second-detector-run2 \
+  MINEMARK_SECOND_CONF=0.20 minemark serve
 ```
+
+`MINEMARK_SECOND_CONF` is the second detector's own confidence cut-off; without it, it uses the main one
+(`MINEMARK_CONF`, 0.15). Both apply to images uploaded afterwards, and a value outside 0 to 1 stops the app from
+starting. The recommended second model, "run 2", was tested at 0.20: on 12 dry places without known mines it added
+about a third as many extra candidates as the earlier one, "seed 1", did at 0.15.
 
 Both look at every tile, so detection takes about twice as long and there are more candidates to
 review. A place found by both is one candidate. The review panel and every export say which
 detector found each candidate, what each one called it, and which images the second one looked at,
-and always mark the second as experimental. On resized phone photos of mines from other sources it
+and always mark the second as experimental. On resized phone photos of mines from other sources seed 1
 helped where mines were small in the picture (about 20 to 43 pixels long), not where they were
 larger, and showed no clear gain on grass at that size. Neither detector found dark mines part hidden by autumn leaves:
-of 115 views, the two together found 5. How well it works on a drone survey from another source is not established, so do not assume that it does. The two detectors' confidence values are not comparable. If the second model is configured
+of 115 views, the two together found 5 (also seed 1). How well it works on a drone survey from another source is not established, so do not assume that it does. The two detectors' confidence values are not comparable. If the second model is configured
 but cannot be loaded, uploads are refused; it is never skipped silently. Results, limits, and the
-checksum of the model tested are in [models/README.md](models/README.md); its weights are not
+checksums of the models tested are in [models/README.md](models/README.md); their weights are not
 published.
 
 **Size filter.** Tick "Only 4–80 cm" to hide pending candidates that are too large or too small on
