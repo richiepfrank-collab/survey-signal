@@ -1,5 +1,8 @@
 """Smoke tests: pipeline math that must not silently break."""
 import math
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -650,6 +653,26 @@ def test_cutoffs_come_from_the_environment_and_bad_ones_stop_the_app(monkeypatch
         monkeypatch.setenv("MINEMARK_SECOND_CONF", text)
         with pytest.raises(RuntimeError, match="MINEMARK_SECOND_CONF must be a number"):
             detector._cutoff("MINEMARK_SECOND_CONF")
+
+
+@pytest.mark.parametrize(("settings", "expected"), [
+    ({}, "0.15 None"),
+    ({"MINEMARK_CONF": "0.1"}, "0.1 None"),
+    ({"MINEMARK_SECOND_CONF": "0.20"}, "0.15 0.2"),
+    ({"MINEMARK_CONF": "20"}, None),
+    ({"MINEMARK_SECOND_CONF": "20"}, None),
+])
+def test_cutoff_settings_reach_the_detector_or_stop_the_start(settings, expected):
+    env = {k: v for k, v in os.environ.items() if k not in ("MINEMARK_CONF", "MINEMARK_SECOND_CONF")}
+    run = subprocess.run(
+        [sys.executable, "-c",
+         "from backend import detector as d; print(d.DEFAULT_CONF, d.SECOND_CONF)"],
+        env=env | settings, cwd=Path(__file__).resolve().parent.parent, capture_output=True,
+        text=True, check=False)
+    if expected:
+        assert run.stdout.strip() == expected
+    else:
+        assert run.returncode and f"{next(iter(settings))} must be a number" in run.stderr
 
 
 def test_config_reports_the_cutoffs_in_use(client, monkeypatch):

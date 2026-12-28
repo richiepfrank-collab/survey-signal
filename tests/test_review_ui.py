@@ -104,6 +104,17 @@ def test_decision_follows_the_candidate_on_screen_after_the_list_changes(server,
     assert confirmed == [on_screen]
 
 
+def test_candidates_below_the_usual_cutoffs_can_still_be_shown(server, page):
+    base, _, upload = server
+    upload("first.jpg", [0.9, 0.03])  # possible with a cut-off set below 0.05
+    page.goto(base)
+    page.wait_for_function("document.getElementById('counts').textContent.includes('pending: 2')")
+    assert "1 pending below threshold" in page.text_content("header")
+    _set_threshold(page, 0, refreshed_when="pending: 2")
+    page.wait_for_function(
+        "!document.querySelector('header').textContent.includes('below threshold')")
+
+
 def test_hiding_the_selected_candidate_clears_the_review_panel(server, page):
     base, api, upload = server
     upload("first.jpg", [0.9, 0.4])

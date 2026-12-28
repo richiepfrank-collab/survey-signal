@@ -1061,7 +1061,7 @@ sets that were test sets until now: the "honors thesis" photos (CC BY 4.0) and p
       pasted PFM-1 cut out of these photos, three quarters of them repainted in olive, brown, sand, grey or green. The rest as before.
 - [x] **Training:** the settings of the earlier seeds (600 steps, generic model as the start). Best epoch by PFM-1 on the held-out photos, now
       gravel plus phone. Three seeds, all reported; the one with the best score is judged.
-- [x] **Pass, all three needed**, generic model plus the new one at 0.15 (checked; **failed** on rule 2):
+- [x] **Pass, all three needed**, generic model plus the new one at 0.15 (checked; **failed**, whatever rule 1 says):
       1. ROCX 2025, another source seen from a drone: at least 10 more of the 110 PFM-1 than the generic model at the same effort, the rule
          set for seed 1. The outcome stays private until the owners answer about terms.
       2. Dry ground: at most 2.1 times the generic candidates on at least five of the ten mosaics, as before.
@@ -1089,8 +1089,8 @@ mosaics, so they cannot answer it. The user agreed to this test. **Rules set bef
       training surveys and 20 km from each other, one per place. Chosen by eye from overview pictures, before any detector runs, for mostly bare or thinly covered dry
       ground (sand, gravel, stones, clay, steppe). Not beaches, crops, lawns or towns. Aim for 12, at least 8. If fewer are found, the
       test is reported as not possible.
-- **Chosen before any detector ran.** Of 98 places viewed (97 GeoNadir surveys and one Zenodo mosaic), two reviewers who saw only pictures and the
-      criteria above rated the 97. Seven are clearly dry ground: GeoNadir 2506, 8042, 10962 (Australia), 16520 (Mexico), 17441 (Arizona), 4369
+- **Chosen before any detector ran.** Of 97 places viewed (96 GeoNadir surveys and one Zenodo mosaic), two reviewers who saw only pictures and the
+      criteria above rated the 96. Seven are clearly dry ground: GeoNadir 2506, 8042, 10962 (Australia), 16520 (Mexico), 17441 (Arizona), 4369
       (Washington State), and the [Nima gravel fan, Tibet](https://zenodo.org/records/4899184), found later and viewed only by the author of
       this test. To reach 12, the best of those that both reviewers put at 50% or more bare dry ground, without towns or streams: 7880 (Australia),
       17733 (New Mexico), 18908 and 19027 (South Africa), 20897 (Texas). Six of 12 must hold; the seven clear ones are also shown alone.
@@ -1124,3 +1124,11 @@ at 0.15. Table and limits in `models/README.md`.
 
 **Review.** No change for anyone who does not set it. Exports give each candidate's confidence and the model checksums, but not the
 cut-offs used, for either detector; that was so before and is not changed here.
+
+**Reviewed before the pull request** by three independent readers (code, numbers, what becomes public). No test result changed. Fixed:
+
+- [x] The builder did not refuse the Nima mosaic under its real file names, nor the Kalahari ones. It does now.
+- [x] The review page's slider stopped at 0.05, so candidates from a lower cut-off were counted but could not be shown. It now goes to 0.
+- [x] Two phone photos with the same name in different folders overwrote each other. The builder now refuses them; the set used had none.
+- [x] Tests that would have passed with the cut-off settings, or the phone photo safeguards, broken.
+- [x] Pixel sizes of the unseen places came from the catalogue; now read from the images. 96 surveys were viewed, not 97.

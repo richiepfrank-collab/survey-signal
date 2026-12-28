@@ -478,7 +478,7 @@ grass 8.2 / 20.3 / 19.5 / 34.6.
   at 5 proposals per tile. They match or beat the generic model at the other three levels.
 - **It does not replace the generic model.** In 3-1 at 0.15 it finds 49 to 53 of the 113 other items against
   85; seed 1 misses, for example, both M6A1 rockets, the pressure cooker and all four drill rounds.
-- If one is used, use seed 1: it has the best score on the gravel flight (0.57 against 0.45 and 0.50), the
+- Of these three, use seed 1 (a later run is now recommended instead, see the 0.20 cut-off section below): it has the best score on the gravel flight (0.57 against 0.45 and 0.50), the
   measure reserved for choosing. SHA-256 `1ce750143323f490e8ce2eb968c40e2644f879d2fa4c7847554092ae1c95e071`;
   not published.
 - Detections of all three were viewed. The hits are real mines; the strongest false alarms are torn paper
@@ -658,15 +658,16 @@ cut-off for seed 1 does the same or better:
 | Seed 3 at 0.15 | 1,178 / 717 | 188 |
 | Seed 1 at 0.20 | 700 / 691 | 187 |
 
-Seed 1 at 0.15 stays the recommended second detector, experimental and off by default, because it finds the most PFM-1. The cost
+Seed 1 at 0.15 stayed the recommended second detector after this test, because it finds the most PFM-1 (replaced on 2026-12-27, see the
+0.20 cut-off section below). The cost
 in false alarms on dry ground stands. The limits of the section above apply here too, and all these test images have now been
 used for many comparisons. SHA-256, not published: run 1 `4de4e61d1bca4a6d406885371b778a89c2583073ebd73aa85f0ede49d3effb29`, run 2
 `956f15af0e137c2744de32ca28d5dc646014e3095701be515ae0b6f956b99dd3`, run 3 `a2a908fd308550b60f3387a9123ca0a6d28050e81a227aec62552ef9f2501e1a`.
 
 ### Trained with phone photos of more PFM-1 (2026-12-27): more other items found, but over the dry-ground limit
 
-Until now every training mine came from one research group. Three new runs, with the settings of the earlier seeds, also learned from
-99 phone photos of PFM-1 from two other sources (`data/README.md`). Half of the pasted PFM-1 were cut from them, and three quarters
+Until now every training mine came from one research group. Three new runs, with the settings of the earlier seeds and the
+dry ground of the section above in the training set, also learned from 99 phone photos of PFM-1 from two other sources (`data/README.md`). Half of the pasted PFM-1 were cut from them, and three quarters
 of those were repainted in olive, brown, sand, grey or green. Rules were written before training (`tasks/todo.md`). The run with the
 best validation score, run 2, is the one judged. These scores (gravel flight plus held-out phone photos) are not comparable with the earlier ones.
 
@@ -734,8 +735,8 @@ main detector keeps its own cut-off (`MINEMARK_CONF`, 0.15). Run through the rea
 the same 67 candidates as the test, picture by picture.
 
 Limits: no known mines at these places, so this says nothing about finding them, and that they hold none rests on where they are. Five of
-the 12 places are mixed ground with plants, buildings or tracks, because too few clearly dry ones were found. At 4.7 to 9.4 mm per pixel a
-PFM-1 would be only 13 to 26 px long.
+the 12 places are mixed ground with plants, buildings or tracks, because too few clearly dry ones were found. At 4.2 to 9.0 mm per pixel a
+PFM-1 would be only 13 to 29 px long.
 
 ## Fine-tuned model (2026-12-25): do not use
 

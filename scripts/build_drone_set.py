@@ -31,6 +31,7 @@ import random
 import re
 import sys
 import xml.etree.ElementTree as ET
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -64,10 +65,12 @@ UNLABELLED: dict[str, Box] = {
 PAINTS = [(105, 105, 75), (70, 85, 70), (110, 88, 68), (78, 62, 52), (178, 158, 125),
           (135, 132, 135), (125, 138, 122), (110, 190, 125)]
 FORBIDDEN = {"drc", "data-ood"}
-# Dry-ground mosaics on which false alarms are counted (models/README.md).
-DRY_TESTS = {"7879", "8062", "577", "587", "862", "863", "864", "kal1", "kal2", "kal3",
+# Dry-ground mosaics on which false alarms are counted (models/README.md), by the first part of
+# the file name in lower case: GeoNadir numbers, then Kalahari and Nima under the names used here
+# and the ones they are published under.
+DRY_TESTS = {"7879", "8062", "577", "587", "862", "863", "864",
              "2506", "7880", "8042", "10962", "16520", "17441", "4369", "17733", "20897", "18908",
-             "19027", "nima"}
+             "19027", "kal1", "kal2", "kal3", "aoi1", "aoi2", "aoi3", "nima", "900001", "alluvial"}
 
 
 @dataclass
@@ -194,8 +197,16 @@ def distractors(image: Image.Image, boxes: list[Box], limit: int = 6) -> list[Cu
     return out
 
 
+def used_to_count_false_alarms(path: Path) -> bool:
+    return re.split(r"[_\-\s]", path.stem.lower())[0] in DRY_TESTS
+
+
 def phone_cut_outs(record: Record) -> list[Cutout]:
-    """The PFM-1 in a photo of unknown scale, each brought to the size it has in Dataset 8."""
+    """The PFM-1 in a photo of unknown scale, each brought to about the size it has in Dataset 8.
+
+    The see-through rim counts towards that size, so the mine itself comes out up to a sixth
+    smaller. Left so, because the published runs were trained this way.
+    """
     out = []
     with Image.open(record.image) as opened:
         photo = opened.convert("RGB")
@@ -359,6 +370,10 @@ def build(photos: Path, labels: Path, backgrounds: dict[str, Path], out: Path,
         splits = {split: load_split(phone / split) for split in ("train", "val")}
         if any(b[0] != 0 for records in splits.values() for r in records for b in r.boxes):
             raise ValueError(f"{phone}: every box must be class 0, PFM-1")
+        for records in splits.values():
+            names = Counter(r.image.stem for r in records)
+            if twice := [n for n, count in names.items() if count > 1]:
+                raise ValueError(f"{phone}: two photos are named {twice[0]}; one would be lost")
         for split, records in splits.items():
             for record in records:
                 with Image.open(record.image) as opened:
@@ -374,7 +389,7 @@ def build(photos: Path, labels: Path, backgrounds: dict[str, Path], out: Path,
 
     pool = {kind: sorted(p for p in folder.rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
             for kind, folder in backgrounds.items()}
-    if tests := [p.name for p in pool.get("dry", []) if re.split("[_-]", p.stem)[0] in DRY_TESTS]:
+    if tests := [p.name for p in pool.get("dry", []) if used_to_count_false_alarms(p)]:
         raise ValueError(f"{tests[0]} is from a mosaic used to count false alarms")
     held = [("munich", p) for p in pool.get("munich", []) if VAL_BACKGROUND in p.name]
     train = {kind: [p for p in paths if VAL_BACKGROUND not in p.name]

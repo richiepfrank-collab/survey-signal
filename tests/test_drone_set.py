@@ -1,6 +1,7 @@
 """Tests for the drone-view training set builder, on synthetic photos."""
 import json
 import random
+import shutil
 import sys
 from pathlib import Path
 
@@ -166,7 +167,7 @@ def test_labels_must_pair_up_and_name_known_items(tmp_path):
         bds.read_voc(labels / "b.xml")
 
 
-def test_build_keeps_validation_apart_and_refuses_final_tests(tmp_path):
+def test_build_keeps_validation_apart_and_refuses_final_tests(tmp_path, monkeypatch):
     rasterio = pytest.importorskip("rasterio")
     from rasterio.transform import from_origin
 
@@ -218,6 +219,12 @@ def test_build_keeps_validation_apart_and_refuses_final_tests(tmp_path):
     (dry / "59_1_2.tif").rename(dry / "862_1_2.tif")
     with pytest.raises(ValueError, match="count false alarms"):
         bds.build(photos, labels, both, tmp_path / "refused")
+    for name in ("2506", "7880", "8042", "10962", "16520", "17441", "4369", "17733", "20897",
+                 "18908", "19027", "900001", "Nima", "nima 1", "alluvial-fan site Orthophoto image",
+                 "AOI1_orthomosaic_rgb"):
+        assert bds.used_to_count_false_alarms(Path(f"{name}.tif")), name
+        assert bds.used_to_count_false_alarms(Path(f"{name}_10_20.tif")), name
+    assert not bds.used_to_count_false_alarms(Path("59_2506_7880.tif"))  # a window's position
 
     phone = tmp_path / "phone"
     for split, seed in (("train", 1), ("val", 2)):
@@ -225,9 +232,21 @@ def test_build_keeps_validation_apart_and_refuses_final_tests(tmp_path):
         _photo([(400, 400, 480, 450)], size=800, seed=seed).save(
             phone / split / "images" / f"{split}.png")
         (phone / split / "labels" / f"{split}.txt").write_text("0 0.55 0.53125 0.1 0.0625\n")
+    cut_from, repainted = [], []
+    cut, paint = bds.phone_cut_outs, bds.repaint
+    monkeypatch.setattr(bds, "phone_cut_outs", lambda r: cut_from.append(r.image.stem) or cut(r))
+    monkeypatch.setattr(bds, "repaint", lambda *a: repainted.append(1) or paint(*a))
     summary = bds.build(photos, labels, {"munich": munich}, tmp_path / "phones", pasted=6, empty=2,
                         val_empty=1, phone=phone)
     assert summary["phone_cutouts"] == 1
+    assert cut_from == ["train"] and repainted  # held-out photos must not be pasted into training
+    for record in yolo_data.load_split(tmp_path / "phones" / "train"):
+        if record.image.stem.startswith("train_"):  # turned boxes still lie on the mine
+            pixels = np.asarray(Image.open(record.image).convert("RGB")).astype(float)
+            _, *box = record.boxes[0]
+            x1, y1, x2, y2 = (round(v) for v in box)
+            ground = np.median(pixels, axis=(0, 1))
+            assert np.abs(np.median(pixels[y1:y2, x1:x2], axis=(0, 1)) - ground).max() > 10
     assert summary["counts"]["train_phone"] == 3 and summary["counts"]["val_phone"] == 1
     names = [r.image.stem for r in yolo_data.load_split(tmp_path / "phones" / "train")]
     assert sum(n.startswith("train_") for n in names) == 3
@@ -235,6 +254,15 @@ def test_build_keeps_validation_apart_and_refuses_final_tests(tmp_path):
     (phone / "val" / "labels" / "val.txt").write_text("1 0.55 0.53 0.1 0.06\n")
     with pytest.raises(ValueError, match="class 0"):
         bds.build(photos, labels, {"munich": munich}, tmp_path / "wrong", phone=phone)
+    (phone / "val" / "labels" / "val.txt").write_text("0 0.55 0.53 0.1 0.06\n")
+    for kind, ending in (("images", "png"), ("labels", "txt")):
+        folder = phone / "train" / kind
+        (folder / "more").mkdir()
+        shutil.copy(folder / f"train.{ending}", folder / "more" / f"train.{ending}")
+    with pytest.raises(ValueError, match="two photos are named train"):
+        bds.build(photos, labels, {"munich": munich}, tmp_path / "twice", phone=phone)
+    with pytest.raises(ValueError, match="final-test"):
+        bds.build(photos, labels, {"munich": munich}, tmp_path / "ood", phone=tmp_path / "data-ood")
 
     with pytest.raises(ValueError, match="not empty"):
         bds.build(photos, labels, {"munich": munich}, out)
