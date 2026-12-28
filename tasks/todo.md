@@ -1094,14 +1094,22 @@ mosaics, so they cannot answer it. The user agreed to this test. **Rules set bef
       (Washington State), and the [Nima gravel fan, Tibet](https://zenodo.org/records/4899184), found later and viewed only by the author of
       this test. To reach 12, the best of those that both reviewers put at 50% or more bare dry ground, without towns or streams: 7880 (Australia),
       17733 (New Mexico), 18908 and 19027 (South Africa), 20897 (Texas). Six of 12 must hold; the seven clear ones are also shown alone.
-- [ ] **Sample:** as before: 60 random windows of 1024 px per place with the same fixed seed, only where the whole window has data. A place that
+- [x] **Sample:** as before: 60 random windows of 1024 px per place with the same fixed seed, only where the whole window has data. A place that
       cannot be read or has no room for 60 windows is named and replaced before any detector runs, never after.
-- [ ] **Run:** the app's own detection, merging and size code. Generic model at 0.15 plus run 2 at 0.20, 4 to 80 cm.
-- [ ] **Pass, both needed:**
+- [x] **Run:** the app's own detection, merging and size code. Generic model at 0.15 plus run 2 at 0.20, 4 to 80 cm.
+- [x] **Pass, both needed:**
       1. at most 2.1 times the generic candidates on at least half of the places, the limit used so far;
       2. fewer added candidates in total than seed 1 at 0.15, the detector it would replace.
-- [ ] Also shown, not judged: seed 1 at 0.20, run 2 at 0.15, runs 1 and 3 at both, added candidates per tile, and the strongest candidates
+- [x] Also shown, not judged: seed 1 at 0.20, run 2 at 0.15, runs 1 and 3 at both, added candidates per tile, and the strongest candidates
       viewed. A second count is written separately.
 - If it passes, run 2 at 0.20 becomes the recommended second detector, still experimental and off by default.
 
 Limits known beforehand: there are no known mines here, so this tests false alarms only. What run 2 still finds at 0.20 was seen before this test.
+
+**Review (2026-12-27): passed.** 10 of 12 places within the limit (6 needed), 7 of the 7 clear ones. 1,013 candidates added against 2,950 for seed 1
+at 0.15. Table and limits in `models/README.md`.
+
+- **Checks:** the runner first gave exactly the recorded result on an old mosaic; all 12 places gave 60 windows, so none was replaced; a second
+  count without the app's merging code gives the same totals; the strongest marks were viewed at every place.
+- The builder now refuses these places as training background.
+- [ ] Next, if the user agrees: a separate cut-off for the second detector in the app, so that run 2 can run at 0.20.

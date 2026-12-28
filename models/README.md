@@ -697,12 +697,44 @@ counts use the 4 to 80 cm filter.
 
 **A cut-off of 0.20 for run 2 would meet the dry-ground limit** (7 of 10 mosaics, 526 candidates added) and still keep 14 of 18, 9 of
 10 and 48 of 57. This was noticed only after seeing the scores, on the images used to judge it, so it is an idea to test and not a result.
-Seed 1 at 0.20 is similar there (5 of 10, 700 added; 15, 9 and 50). It needs dry ground that none of these runs has seen, with the rule set first.
+Seed 1 at 0.20 is similar there (5 of 10, 700 added; 15, 9 and 50). It needed dry ground that none of these runs had seen, with the rule set first; the next section has that test.
 
-Seed 1 stays the recommended second detector until then, experimental and off by default. The thesis and green replica photos of the
+At 0.15, seed 1 stays the better choice. The thesis and green replica photos of the
 sections above were used for this training, so they are no longer a test for these runs. SHA-256, not published:
 run 1 `8b9cdeeb100343275feb1c7f7009e6eae8fda5ba534c48c02db5ed6ebfefa26b`, run 2
 `3e397e7b281d2063a9ffcc0d280806b6e468dd32c7d3898545d26179cc812f37`, run 3 `198eec203f27a4d6f61243d561943a8e04f97f59552f2b8264f3db8e29ff924c`.
+
+### Run 2 at a cut-off of 0.20, on dry ground no detector had seen (2026-12-27): passed
+
+The 0.20 cut-off above was picked after seeing the scores, so it got its own test, with the rules and the list of places
+committed before any detector ran (`tasks/todo.md`). Twelve places in Australia, Tibet, Mexico, South Africa and the US,
+each at least 100 km from every place used before (`data/README.md`), 60 random windows of 1024 px each. Generic model at 0.15
+plus the second detector at the cut-off shown, 4 to 80 cm:
+
+| Second detector | Places at or under 2.1 times the generic candidates | Candidates added, total | Added per tile, median place | The seven clearly dry places alone |
+|---|---|---|---|---|
+| **Run 2 at 0.20 (judged)** | **10 of 12** (6 needed) | **1,013** (under 2,950 needed) | 1.3 | 7 of 7 |
+| Seed 1 at 0.15 (used until now) | 2 | 2,950 | 4.2 | 1 of 7 |
+| Seed 1 at 0.20 | 8 | 1,456 | 1.9 | 5 of 7 |
+| Run 2 at 0.15 | 5 | 2,011 | 2.3 | 3 of 7 |
+| Run 1 at 0.15 / 0.20 | 3 / 9 | 2,728 / 1,327 | 3.3 / 1.7 | 1 / 6 of 7 |
+| Run 3 at 0.15 / 0.20 | 2 / 6 | 3,621 / 1,688 | 4.5 / 2.2 | 1 / 3 of 7 |
+
+- **Passed, both rules.** The two places over the limit are the New Mexico and Texas ones (2.11 and 2.18 times), two of the five mixed
+  ones, where the generic model marks about one thing per tile. A second count, written separately, gives the same totals.
+- **The higher cut-off does most of the work:** it helps seed 1 too. At the same 0.20, run 2 still adds 30% fewer candidates.
+- **What it costs in finds**, seen before this test on the usual images: 14 of 18 PFM-1 in DRC 3-1, 9 of 10 in 19-1 and 48 of 57 on dry grass,
+  against 16, 9 and 50 for seed 1 at 0.15; other items 103 of 113 and 16 of 21, against 94 and 16. On SULAND_v2 USA (handheld, shrunk to
+  about 30 px) 1,470 of 1,917 PFM-1, 50 more than the generic model at the same effort; seed 1 at 0.15 finds 1,483, 39 more.
+- **What it marks** (eight strongest per place viewed): stones, mostly with a shadow, dark patches, pieces of wood, foil and other litter. None
+  looked like a mine.
+
+**Run 2 at 0.20 is now the recommended second detector**, still experimental and off by default. The app has only one cut-off for both
+detectors (`MINEMARK_CONF`), so it cannot run this pair yet; it needs a separate setting first.
+
+Limits: no known mines at these places, so this says nothing about finding them, and that they hold none rests on where they are. Five of
+the 12 places are mixed ground with plants, buildings or tracks, because too few clearly dry ones were found. At 4.7 to 9.4 mm per pixel a
+PFM-1 would be only 13 to 26 px long.
 
 ## Fine-tuned model (2026-12-25): do not use
 
