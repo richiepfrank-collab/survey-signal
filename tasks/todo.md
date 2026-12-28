@@ -1078,5 +1078,25 @@ mines as the training ones; the thesis photos may come from the college that fil
 - Better than seed 1 on two counts: 954 added candidates on dry ground against 1,564, and 107 of 113 other items in DRC 3-1 against 94. No
   gain on PFM-1 in the DRC and dry-grass images. Numbers and limits: `models/README.md`.
 - The mosaics for the SULAND_v2 check were reused from the earlier run; the script first reproduced the stored generic results.
-- [ ] Next, if the user agrees: test run 2 with a cut-off of 0.20 on dry ground that no run has seen, rule set first. The app has one cut-off
-      for both detectors, so this would also need a separate setting.
+- Next: run 2 with a cut-off of 0.20 on dry ground that no run has seen (below).
+
+## 2026-12-27 — Run 2 at a cut-off of 0.20, on dry ground no detector has seen
+
+Question: does run 2 of the phone-photo training stay within the false-alarm limit at 0.20? That cut-off was picked after seeing the ten test
+mosaics, so they cannot answer it. The user agreed to this test. **Rules set before looking at any candidate picture:**
+
+- [ ] **Places:** open drone mosaics with a stated open licence, 3 to 9.5 mm per pixel, at least 100 km from the ten test mosaics and the 11
+      training surveys and 20 km from each other, one per place. Chosen by eye from overview pictures, before any detector runs, for mostly bare or thinly covered dry
+      ground (sand, gravel, stones, clay, steppe). Not beaches, crops, lawns or towns. Aim for 12, at least 8. If fewer are found, the
+      test is reported as not possible.
+- [ ] **Sample:** as before: 60 random windows of 1024 px per place with the same fixed seed, only where the whole window has data. A place that
+      cannot be read or has no room for 60 windows is named and replaced before any detector runs, never after.
+- [ ] **Run:** the app's own detection, merging and size code. Generic model at 0.15 plus run 2 at 0.20, 4 to 80 cm.
+- [ ] **Pass, both needed:**
+      1. at most 2.1 times the generic candidates on at least half of the places, the limit used so far;
+      2. fewer added candidates in total than seed 1 at 0.15, the detector it would replace.
+- [ ] Also shown, not judged: seed 1 at 0.20, run 2 at 0.15, runs 1 and 3 at both, added candidates per tile, and the strongest candidates
+      viewed. A second count is written separately.
+- If it passes, run 2 at 0.20 becomes the recommended second detector, still experimental and off by default.
+
+Limits known beforehand: there are no known mines here, so this tests false alarms only. What run 2 still finds at 0.20 was seen before this test.
