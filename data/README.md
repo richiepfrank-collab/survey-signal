@@ -52,15 +52,16 @@ Pasted or rendered objects help only alongside real drone images: in one landmin
 mAP50. Keep one real background out of training to choose checkpoints, and never use
 the DRC images or `data-ood` for that.
 
-## PFM-1 from other sources, for testing only (searched 2026-12-26)
+## PFM-1 from other sources (searched 2026-12-26)
 
 Every PFM-1 the second detector was trained on came from one research group, so this search looked for others.
-**No set was found that is drone imagery, independent, licensed and downloadable.** Do not train on any of these.
+**No set was found that is drone imagery, independent, licensed and downloadable.** The first two were tests until 2026-12-27; since then
+they are training data (`--phone`, below) and no longer a test for anything trained with them. Do not train on the others.
 
 | Source | Content | Licence | Limits |
 |---|---|---|---|
-| "Honors thesis" photos, [copy in SafeMine](https://github.com/sunand284517/SafeMine/tree/main/Combined%20Landmine%20Detection.v1-all-images.yolov8) ([original](https://universe.roboflow.com/honors-thesis-rsqz3/combined-landmine-detection)) | 482 photos with 618 PFM-1 in several colours, on soil, gravel, leaves, grass and snow. **Used:** 121 look steeply down | CC BY 4.0, stated in its files | Phone, stretched to 512 x 512; no author named; may share its origin with SULAND_v2 USA |
-| [phartmann04/pfm1-dataset](https://huggingface.co/datasets/phartmann04/pfm1-dataset) | 45 clips of a bright green replica on many grounds. **Used:** 32 frames | CC0 | Phone; one very visible colour |
+| "Honors thesis" photos, [copy in SafeMine](https://github.com/sunand284517/SafeMine/tree/main/Combined%20Landmine%20Detection.v1-all-images.yolov8) ([original](https://universe.roboflow.com/honors-thesis-rsqz3/combined-landmine-detection)) | 482 photos with 618 PFM-1 in several colours, on soil, gravel, leaves, grass and snow. **Used:** 121 look steeply down; 73 now train, 27 choose checkpoints, 21 left out | CC BY 4.0, stated in its files | Phone, stretched to 512 x 512; no author named; may share its origin with SULAND_v2 USA |
+| [phartmann04/pfm1-dataset](https://huggingface.co/datasets/phartmann04/pfm1-dataset) | 45 clips of a bright green replica on many grounds. **Used:** 32 frames; 26 now train, 6 choose checkpoints | CC0 | Phone; one very visible colour |
 | [Luca207/original_landmines](https://huggingface.co/datasets/Luca207/original_landmines) | 131 sharp drone frames straight down; mines about 70 px, on soil, stubble and gravel. **Best match** | None stated | Needs the owner's permission; pale, probably printed replicas |
 | [MineInsight](https://github.com/mariomlz99/MineInsight) (Royal Military Academy, Belgium) | 15 PFM-1 positions with RGB, seen from a ground robot; look like inert originals. **Used:** 237 frames, 14 mines | CC BY-NC-SA 4.0: keep the images out of this repository | Slanted view, one forest floor; links described as temporary (21 December 2026) |
 | [Oak Ridge National Laboratory](https://doi.org/10.2172/3384814) | Drone survey, thermal and RGB; four "makeshift" PFM-1 according to a search extract | Not seen | Report not opened; unknown whether images are released |
@@ -88,9 +89,10 @@ opened at its source and a sample read. **Still no open, labelled drone survey w
 |---|---|---|---|
 | [GeoNadir open collection](https://registry.opendata.aws/geonadir-fair-data/) | 8,356 surveys. Useful: 7879 and 8062 (red stony ground, Australia, 5 to 6 mm per pixel); 862 to 864, 577 and 587 (US desert, about 8.5 mm) | CC BY 4.0 | Vehicles, fences and markers to mask; few other dry sites this fine |
 | GeoNadir, used for training on 2026-12-27 | 40 windows each from 59, 62, 64, 66, 3681 (Australia), 12810, 15851, 17816 (Arizona), 9875 (California), 18167 (Argentina), 20161 (Lesotho): red sand, spinifex, clay, gravel, rock, steppe | CC BY 4.0 | Do not count false alarms on them for a model trained on them; no gain from them (`models/README.md`) |
+| GeoNadir, second false-alarm test on 2026-12-27 | 60 windows each from 2506, 7880, 8042, 10962 (Australia), 16520 (Mexico), 17441 (Arizona), 4369 (Washington State), 17733 (New Mexico), 20897 (Texas), 18908 and 19027 (South Africa), 4.2 to 9.0 mm | CC BY 4.0 | Test only, the builder refuses them; 7880, 17733, 18908, 19027 and 20897 are mixed ground |
 | [Kalahari, Botswana](https://zenodo.org/records/16874171) | Three mosaics of sand, dry grass and scrub, about 6 mm | CC BY 4.0 | Mosaics only |
 | [Swiss river gravel](https://zenodo.org/records/6415047) | 762 photos, about 1.5 mm | CC BY 4.0 | Three places; rounded wet stones |
-| [Nima, Tibet](https://zenodo.org/records/4899184) | Dry gravel fan, 7.7 mm | CC BY 4.0 | Mosaic only; two vehicles |
+| [Nima, Tibet](https://zenodo.org/records/4899184) | Dry gravel fan, 7.7 mm; in the second false-alarm test | CC BY 4.0 | Mosaic only; two vehicles; test only |
 
 **Small objects**, for training: [PlasticObs+](https://zenodo.org/records/15126023) (CC BY 4.0) has 9,027 boxes on real litter
 in 661 pictures at 2 mm per pixel, mostly 5 to 40 cm long, on grass, stubble and soil. One festival site.
@@ -101,7 +103,7 @@ in 661 pictures at 2 mm per pixel, mostly 5 to 40 cm long, on grass, stubble and
 |---|---|---|---|
 | [Penn student flights](https://github.com/pranavgupta55/5810FinalProject/tree/main/realTesting) | Drone video at 3 to 5 m over PFM-1 replicas on lawn and mud | MIT, for the repository | Bright turquoise; low-resolution video with another detector's boxes drawn on it; few replicas; no labels |
 | [UnVeilX](https://github.com/UnVeilX/slm-od-ml-comparison/tree/main/datasets) | 98 DJI frames of POM-2 and POM-3 models | MIT, for the repository | One patch of grass; shrunk |
-| [ROCX 2025](https://4dpl.rma.ac.be/news/2025-09-20-rocx/) (Rochester Institute of Technology) | Field with 120 printed PFM-1, several aircraft. **Best lead** | Not released | Release was promised for summer 2026 and none was found; colour drone photos not confirmed; the institute has worked with the group behind our training data |
+| [ROCX 2025](https://storymaps.arcgis.com/collections/90b818e2ac2f4844bf1714142d446257?item=10) (Rochester Institute of Technology, Royal Military Academy) | 110 printed PFM-1, other munitions and litter; RGB drone mosaic, 4.34 mm per pixel; [GPS points](https://storymaps.arcgis.com/stories/2d651295ed5c4dc88042fef89cea69d4). **Best lead**, found 2026-12-27 | **None stated**; the owners are being asked | Until they answer: no images, labels or results here, and no training |
 
 Not found: open surveys of Ukraine, the Middle East or the Sahel, or of building rubble, finer than 8 mm per pixel.
 Mendeley, Roboflow, IEEE DataPort, USGS and figshare were blocked here.
@@ -124,6 +126,10 @@ mines; pasted items have no cast shadow; 18 validation items make a noisy score 
 5 points of recall), and the gravel flight is from the same research group, so it is a new
 ground, not an independent source. The DRC images, SULAND_v2 `data-ood` and the Binghamton dry-grass
 tiles stay out of training and checkpoint choice, as tests.
+
+**With `--phone DIR`** (2026-12-27) the set also takes phone photos of PFM-1, sorted beforehand into YOLO `train` and `val` folders. Each
+training photo is saved in three directions, and half of the pasted PFM-1 are cut from these photos, three quarters of them
+repainted in real mine colours. The 33 held-out photos join validation, but show the same few mines as the training ones.
 
 ## Workflow
 

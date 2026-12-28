@@ -829,7 +829,7 @@ no better, so this scene is beyond both rather than a comparison between them.
 - [x] Fix the position faults below; measure accuracy on the orchard.
 - [x] Measure accuracy on EuroSDR (59 points, targets must be clicked).
 - [x] Count false alarms on dry ground (GeoNadir, Kalahari) for both detectors (2026-12-27, below).
-- [ ] Ask whether the ROCX 2025 data is out and includes colour drone photos.
+- [x] Ask whether the ROCX 2025 data is out and includes colour drone photos. It is: the user found it on 2026-12-27 (below).
 
 **Review (2026-12-26):** results are in `data/README.md`. No new PFM-1 survey, but the first real test of map positions:
 - DJI photos are read without warnings, with plausible height, heading and scale (EuroSDR, pistachio orchard).
@@ -1022,3 +1022,113 @@ Goal: fewer false alarms on dry ground without losing PFM-1. Rules set before an
 - Old seed 3 held up on the 11 surveys it was not trained on (8 of 11, 6 needed), but so did seed 1 (6 of 11). Seed 1 at a cut-off of
   0.17 to 0.20 gives the same trade, so there is no reason to switch.
 - Not done: longer runs, other mixes, or a checkpoint score that counts false alarms.
+
+## 2026-12-27 — Test on ROCX 2025: PFM-1 from another source, seen from a drone
+
+The user found the [landmine story](https://storymaps.arcgis.com/collections/90b818e2ac2f4844bf1714142d446257?item=10). It offers an RGB
+mosaic of the mine field (DJI Mavic, 10 September 2025, 4.34 mm per pixel) and GPS points for all 110 printed PFM-1 (50 green, 60
+brown), some under plants. A PFM-1 is about 28 px long. No licence is stated: test only, no training, nothing redistributed.
+Looked at before these rules: crops round the points of regions 2 and 4, to check that points and picture agree (they do, to about
+10 cm). No detector had run.
+
+- [ ] **Run:** generic model and seed 1 on the whole mosaic with the app's own code, 1024 px tiles, 0.15 cut-off, 4 to 80 cm filter.
+      Only candidates inside the marked field (corner points R0 to R5) count.
+- [ ] **Found, main measure:** centre of a candidate within 15 cm of the recorded point, after one common shift for the whole field, taken
+      from the drawn boxes and not from detections. Luck is measured by moving all points at random and is reported beside it.
+- [ ] **Found, second measure:** overlap of at least 0.5 with a box drawn by two annotators who see no detections, only for
+      mines they can see. This also says how many of the 110 are visible at all.
+- [ ] **Pass for seed 1:** generic plus seed 1 finds at least 10 more of the 110 PFM-1 than the generic model alone with the same number of
+      candidates in the field.
+- [ ] Also shown, whatever the outcome: colour, cover, region, the five other munitions, the eleven pieces of litter, seeds 2 and 3,
+      the three dry-ground runs, and the strongest false alarms viewed. Seed 1 is judged; no model is chosen on this field.
+
+**On hold (2026-12-27):** the user decided that nothing about the outcome is published until the data's owners answer about terms. Do not add
+results, pictures, positions or labels from ROCX 2025 to this repository, a pull request or a release before that.
+
+- [x] The user sends the question about terms (sent 2026-12-27; waiting for the answer).
+- [ ] After the answer: publish the result as the terms allow, good or bad.
+
+## 2026-12-27 — Train the second detector on PFM-1 of more colours and sources
+
+Goal: find PFM-1 that do not come from the group that supplied the training photos. So far all training mines did. The user agreed to use two
+sets that were test sets until now: the "honors thesis" photos (CC BY 4.0) and phartmann04 (CC0). They are no longer tests.
+**Rules set before any training:**
+
+- [x] **Photos:** only those looking steeply down, sorted earlier in two passes that saw no detections: 121 thesis photos (80 scenes) and 32 green ones. 20
+      thesis scenes (27 photos) and 6 green ones are held out for choosing checkpoints. 21 training photos are left out: a white paper tag on the
+      mine gives it away (19), or the cut-out is broken (2).
+- [x] **Set:** `scripts/build_drone_set.py --phone`, with the dry ground of the last run: each phone photo in three directions, and half of the
+      pasted PFM-1 cut out of these photos, three quarters of them repainted in olive, brown, sand, grey or green. The rest as before.
+- [x] **Training:** the settings of the earlier seeds (600 steps, generic model as the start). Best epoch by PFM-1 on the held-out photos, now
+      gravel plus phone. Three seeds, all reported; the one with the best score is judged.
+- [x] **Pass, all three needed**, generic model plus the new one at 0.15 (checked; **failed**, whatever rule 1 says):
+      1. ROCX 2025, another source seen from a drone: at least 10 more of the 110 PFM-1 than the generic model at the same effort, the rule
+         set for seed 1. The outcome stays private until the owners answer about terms.
+      2. Dry ground: at most 2.1 times the generic candidates on at least five of the ten mosaics, as before.
+      3. Old finds kept: at least 14 of 18 in DRC 3-1, 8 of 10 in 19-1 and 47 of 57 on dry grass.
+- [x] Also shown: SULAND_v2 USA at 30 px, other items, and the strongest candidates viewed.
+
+Limits known beforehand: the plan was made after the ROCX run was seen, so ROCX is not a fully blind test of it; the held-out phone photos show the same few
+mines as the training ones; the thesis photos may come from the college that filmed SULAND_v2 USA. If it passes it stays experimental and off by default.
+
+**Review (2026-12-27):** run 2 had the best validation score (0.482 against 0.454 and 0.463) and is the one judged.
+
+- Rule 1: checked; the outcome is kept private until the owners answer. Rule 2: **failed**, 3 of 10 mosaics (5 needed). Rule 3: passed, 14 of
+  18, 9 of 10 and 49 of 57. All three were needed, so it fails whatever rule 1 says. Seed 1 stays the recommended second detector.
+- Better than seed 1 on two counts: 954 added candidates on dry ground against 1,564, and 107 of 113 other items in DRC 3-1 against 94. No
+  gain on PFM-1 in the DRC and dry-grass images. Numbers and limits: `models/README.md`.
+- The mosaics for the SULAND_v2 check were reused from the earlier run; the script first reproduced the stored generic results.
+- Next: run 2 with a cut-off of 0.20 on dry ground that no run has seen (below).
+
+## 2026-12-27 — Run 2 at a cut-off of 0.20, on dry ground no detector has seen
+
+Question: does run 2 of the phone-photo training stay within the false-alarm limit at 0.20? That cut-off was picked after seeing the ten test
+mosaics, so they cannot answer it. The user agreed to this test. **Rules set before looking at any candidate picture:**
+
+- [x] **Places:** open drone mosaics with a stated open licence, 3 to 9.5 mm per pixel, at least 100 km from the ten test mosaics and the 11
+      training surveys and 20 km from each other, one per place. Chosen by eye from overview pictures, before any detector runs, for mostly bare or thinly covered dry
+      ground (sand, gravel, stones, clay, steppe). Not beaches, crops, lawns or towns. Aim for 12, at least 8. If fewer are found, the
+      test is reported as not possible.
+- **Chosen before any detector ran.** Of 97 places viewed (96 GeoNadir surveys and one Zenodo mosaic), two reviewers who saw only pictures and the
+      criteria above rated the 96. Seven are clearly dry ground: GeoNadir 2506, 8042, 10962 (Australia), 16520 (Mexico), 17441 (Arizona), 4369
+      (Washington State), and the [Nima gravel fan, Tibet](https://zenodo.org/records/4899184), found later and viewed only by the author of
+      this test. To reach 12, the best of those that both reviewers put at 50% or more bare dry ground, without towns or streams: 7880 (Australia),
+      17733 (New Mexico), 18908 and 19027 (South Africa), 20897 (Texas). Six of 12 must hold; the seven clear ones are also shown alone.
+- [x] **Sample:** as before: 60 random windows of 1024 px per place with the same fixed seed, only where the whole window has data. A place that
+      cannot be read or has no room for 60 windows is named and replaced before any detector runs, never after.
+- [x] **Run:** the app's own detection, merging and size code. Generic model at 0.15 plus run 2 at 0.20, 4 to 80 cm.
+- [x] **Pass, both needed:**
+      1. at most 2.1 times the generic candidates on at least half of the places, the limit used so far;
+      2. fewer added candidates in total than seed 1 at 0.15, the detector it would replace.
+- [x] Also shown, not judged: seed 1 at 0.20, run 2 at 0.15, runs 1 and 3 at both, added candidates per tile, and the strongest candidates
+      viewed. A second count is written separately.
+- If it passes, run 2 at 0.20 becomes the recommended second detector, still experimental and off by default.
+
+Limits known beforehand: there are no known mines here, so this tests false alarms only. What run 2 still finds at 0.20 was seen before this test.
+
+**Review (2026-12-27): passed.** 10 of 12 places within the limit (6 needed), 7 of the 7 clear ones. 1,013 candidates added against 2,950 for seed 1
+at 0.15. Table and limits in `models/README.md`.
+
+- **Checks:** the runner first gave exactly the recorded result on an old mosaic; all 12 places gave 60 windows, so none was replaced; a second
+  count without the app's merging code gives the same totals; the strongest marks were viewed at every place.
+- The builder now refuses these places as training background.
+- [x] Next, if the user agrees: a separate cut-off for the second detector in the app (they agreed; next section).
+
+## 2026-12-27 — A separate cut-off for the second detector
+
+- [x] `MINEMARK_SECOND_CONF`, off by default: without it the second detector uses the main cut-off, as before.
+- [x] A cut-off outside 0 to 1, or not a number, stops the app. Before, `MINEMARK_CONF=20` would have found nothing without a word.
+- [x] `/api/config` reports both cut-offs.
+- [x] Tests for each cut-off on its own detector, the default, zero and bad values; README, `models/README.md` and `AGENTS.md`.
+- [x] The real app with run 2 at 0.20: same candidates as the recorded test on 20 of 20 pictures (67 in total).
+
+**Review.** No change for anyone who does not set it. Exports give each candidate's confidence and the model checksums, but not the
+cut-offs used, for either detector; that was so before and is not changed here.
+
+**Reviewed before the pull request** by three independent readers (code, numbers, what becomes public). No test result changed. Fixed:
+
+- [x] The builder did not refuse the Nima mosaic under its real file names, nor the Kalahari ones. It does now.
+- [x] The review page's slider stopped at 0.05, so candidates from a lower cut-off were counted but could not be shown. It now goes to 0.
+- [x] Two phone photos with the same name in different folders overwrote each other. The builder now refuses them; the set used had none.
+- [x] Tests that would have passed with the cut-off settings, or the phone photo safeguards, broken.
+- [x] Pixel sizes of the unseen places came from the catalogue; now read from the images. 96 surveys were viewed, not 97.

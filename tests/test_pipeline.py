@@ -1,5 +1,8 @@
 """Smoke tests: pipeline math that must not silently break."""
 import math
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -588,9 +591,10 @@ class _BoxProcessor(_NoBoxesProcessor):
     def post_process_object_detection(self, outputs, target_sizes, threshold):
         import torch
 
-        return [{"boxes": torch.tensor([[x, 10.0, x + 40, 50.0] for x, _ in self.boxes]),
-                 "scores": torch.tensor([score for _, score in self.boxes]),
-                 "labels": torch.tensor([0] * len(self.boxes))}]
+        kept = [(x, score) for x, score in self.boxes if score > threshold]
+        return [{"boxes": torch.tensor([[x, 10.0, x + 40, 50.0] for x, _ in kept]),
+                 "scores": torch.tensor([score for _, score in kept]),
+                 "labels": torch.tensor([0] * len(kept))}]
 
 
 def test_both_detectors_run_on_every_tile_and_scoring_uses_only_one(tmp_path, monkeypatch):
@@ -616,6 +620,69 @@ def test_both_detectors_run_on_every_tile_and_scoring_uses_only_one(tmp_path, mo
     scored = evaluate.predict([record], _BoxProcessor((10, 0.6)), main, torch, 0.05)
     assert [p[2] for p in scored[0]] == [10] and second.calls == 1
     assert detector.SECOND_MODEL_PATH == "models/second"  # restored for the app
+
+
+@pytest.mark.parametrize(("own", "expected"), [
+    (None, [("main", 0.17), ("second", 0.17), ("second", 0.3)]),  # follows the main cut-off
+    (0.2, [("main", 0.17), ("second", 0.3)]),
+    (0.0, [("main", 0.17), ("second", 0.1), ("second", 0.17), ("second", 0.3)]),
+])
+def test_the_second_detector_can_have_its_own_cutoff(tmp_path, monkeypatch, own, expected):
+    import torch
+    from PIL import Image
+
+    path = tmp_path / "frame.png"
+    Image.new("RGB", (400, 200)).save(path)
+    monkeypatch.setattr(detector, "_model",
+                        (_BoxProcessor((10, 0.17), (60, 0.1)), _CountingModel(), torch))
+    monkeypatch.setattr(detector, "_second_model", (
+        _BoxProcessor((150, 0.1), (200, 0.17), (300, 0.3)), _CountingModel(), torch))
+    monkeypatch.setattr(detector, "SECOND_MODEL_PATH", "models/second")
+    monkeypatch.setattr(detector, "SECOND_CONF", own)
+    dets = detector.detect_image(str(path), conf=0.15)
+    assert sorted((d.extra["found_by"][0]["detector"], round(d.conf, 2)) for d in dets) == expected
+
+
+def test_cutoffs_come_from_the_environment_and_bad_ones_stop_the_app(monkeypatch):
+    monkeypatch.delenv("MINEMARK_SECOND_CONF", raising=False)
+    assert detector._cutoff("MINEMARK_SECOND_CONF") is None
+    for text, value in (("", None), (" 0.20 ", 0.2), ("0", 0.0)):
+        monkeypatch.setenv("MINEMARK_SECOND_CONF", text)
+        assert detector._cutoff("MINEMARK_SECOND_CONF") == value
+    for text in ("20", "1", "-0.1", "nan", "inf", "0,20", "high"):
+        monkeypatch.setenv("MINEMARK_SECOND_CONF", text)
+        with pytest.raises(RuntimeError, match="MINEMARK_SECOND_CONF must be a number"):
+            detector._cutoff("MINEMARK_SECOND_CONF")
+
+
+@pytest.mark.parametrize(("settings", "expected"), [
+    ({}, "0.15 None"),
+    ({"MINEMARK_CONF": "0.1"}, "0.1 None"),
+    ({"MINEMARK_SECOND_CONF": "0.20"}, "0.15 0.2"),
+    ({"MINEMARK_CONF": "20"}, None),
+    ({"MINEMARK_SECOND_CONF": "20"}, None),
+])
+def test_cutoff_settings_reach_the_detector_or_stop_the_start(settings, expected):
+    env = {k: v for k, v in os.environ.items() if k not in ("MINEMARK_CONF", "MINEMARK_SECOND_CONF")}
+    run = subprocess.run(
+        [sys.executable, "-c",
+         "from backend import detector as d; print(d.DEFAULT_CONF, d.SECOND_CONF)"],
+        env=env | settings, cwd=Path(__file__).resolve().parent.parent, capture_output=True,
+        text=True, check=False)
+    if expected:
+        assert run.stdout.strip() == expected
+    else:
+        assert run.returncode and f"{next(iter(settings))} must be a number" in run.stderr
+
+
+def test_config_reports_the_cutoffs_in_use(client, monkeypatch):
+    monkeypatch.setattr(detector, "SECOND_CONF", 0.2)
+    config = client.get("/api/config").json()
+    assert (config["conf"], config["second_conf"]) == (detector.DEFAULT_CONF, None)  # second is off
+    monkeypatch.setattr(detector, "SECOND_MODEL_PATH", "models/second")
+    assert client.get("/api/config").json()["second_conf"] == 0.2
+    monkeypatch.setattr(detector, "SECOND_CONF", None)
+    assert client.get("/api/config").json()["second_conf"] == detector.DEFAULT_CONF
 
 
 def test_a_duplicate_does_not_reappear_when_the_other_detector_wins_the_place(tmp_path,

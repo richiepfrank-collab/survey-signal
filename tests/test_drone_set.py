@@ -1,6 +1,7 @@
 """Tests for the drone-view training set builder, on synthetic photos."""
 import json
 import random
+import shutil
 import sys
 from pathlib import Path
 
@@ -94,6 +95,40 @@ def test_pasted_boxes_are_tight_scaled_and_apart():
     assert not changed.any()
 
 
+@pytest.mark.parametrize("quarters", range(4))
+def test_turned_photos_keep_their_boxes_on_the_mine(quarters):
+    boxes = [(0, 100, 60, 146, 90)]
+    image, moved = bds.turned(_photo([boxes[0][1:]]).crop((0, 0, 400, 300)), boxes, quarters)
+    assert image.size == ((400, 300) if quarters % 2 == 0 else (300, 400))
+    assert _mine_pixels(image, moved[0][1:]) == 1
+    x1, y1, x2, y2 = moved[0][1:]
+    assert (x2 - x1, y2 - y1) == ((46, 30) if quarters % 2 == 0 else (30, 46))
+
+
+@pytest.mark.parametrize("length", [40, 90, 300])
+def test_phone_cut_outs_are_brought_to_one_size(tmp_path, length):
+    box = (300, 300, 300 + length, 300 + length * 2 // 3)
+    _photo([box]).save(tmp_path / "a.png")
+    cuts = bds.phone_cut_outs(yolo_data.Record(tmp_path / "a.png", 1032, 1032, [(0, *box)]))
+    assert len(cuts) == 1 and max(cuts[0].pixels.size) == bds.MINE_PX
+    assert bds.phone_cut_outs(yolo_data.Record(tmp_path / "a.png", 1032, 1032,
+                                               [(0, 300, 300, 320, 315)])) == []
+
+
+def test_repainting_changes_the_colour_but_not_the_shape_or_shading():
+    cut = bds.cut_out(_photo([(500, 500, 546, 530)]), (500, 500, 546, 530), 0)
+    before = np.asarray(cut.pixels).astype(float)
+    seen = set()
+    for i in range(30):
+        after = np.asarray(bds.repaint(cut, random.Random(i)).pixels).astype(float)
+        assert (after[..., 3] == before[..., 3]).all()
+        body = after[after[..., 3] > 200][:, :3]
+        paint = min(bds.PAINTS, key=lambda p: np.abs(np.median(body, axis=0) - p).max())
+        assert np.abs(np.median(body, axis=0) - paint).max() <= 2
+        seen.add(paint)
+    assert len(seen) >= 6
+
+
 def test_tint_recolours_the_body_but_not_the_white_fuse_end():
     pixels = np.array([[[200.0, 160, 120], [245, 245, 245]]])
     out = [bds.tint(pixels, random.Random(i)).astype(int) for i in range(20)]
@@ -132,7 +167,7 @@ def test_labels_must_pair_up_and_name_known_items(tmp_path):
         bds.read_voc(labels / "b.xml")
 
 
-def test_build_keeps_validation_apart_and_refuses_final_tests(tmp_path):
+def test_build_keeps_validation_apart_and_refuses_final_tests(tmp_path, monkeypatch):
     rasterio = pytest.importorskip("rasterio")
     from rasterio.transform import from_origin
 
@@ -184,6 +219,50 @@ def test_build_keeps_validation_apart_and_refuses_final_tests(tmp_path):
     (dry / "59_1_2.tif").rename(dry / "862_1_2.tif")
     with pytest.raises(ValueError, match="count false alarms"):
         bds.build(photos, labels, both, tmp_path / "refused")
+    for name in ("2506", "7880", "8042", "10962", "16520", "17441", "4369", "17733", "20897",
+                 "18908", "19027", "900001", "Nima", "nima 1", "alluvial-fan site Orthophoto image",
+                 "AOI1_orthomosaic_rgb"):
+        assert bds.used_to_count_false_alarms(Path(f"{name}.tif")), name
+        assert bds.used_to_count_false_alarms(Path(f"{name}_10_20.tif")), name
+    assert not bds.used_to_count_false_alarms(Path("59_2506_7880.tif"))  # a window's position
+
+    phone = tmp_path / "phone"
+    for split, seed in (("train", 1), ("val", 2)):
+        (phone / split / "images").mkdir(parents=True), (phone / split / "labels").mkdir()
+        _photo([(400, 400, 480, 450)], size=800, seed=seed).save(
+            phone / split / "images" / f"{split}.png")
+        (phone / split / "labels" / f"{split}.txt").write_text("0 0.55 0.53125 0.1 0.0625\n")
+    cut_from, repainted = [], []
+    cut, paint = bds.phone_cut_outs, bds.repaint
+    monkeypatch.setattr(bds, "phone_cut_outs", lambda r: cut_from.append(r.image.stem) or cut(r))
+    monkeypatch.setattr(bds, "repaint", lambda *a: repainted.append(1) or paint(*a))
+    summary = bds.build(photos, labels, {"munich": munich}, tmp_path / "phones", pasted=6, empty=2,
+                        val_empty=1, phone=phone)
+    assert summary["phone_cutouts"] == 1
+    assert cut_from == ["train"] and repainted  # held-out photos must not be pasted into training
+    for record in yolo_data.load_split(tmp_path / "phones" / "train"):
+        if record.image.stem.startswith("train_"):  # turned boxes still lie on the mine
+            pixels = np.asarray(Image.open(record.image).convert("RGB")).astype(float)
+            _, *box = record.boxes[0]
+            x1, y1, x2, y2 = (round(v) for v in box)
+            ground = np.median(pixels, axis=(0, 1))
+            assert np.abs(np.median(pixels[y1:y2, x1:x2], axis=(0, 1)) - ground).max() > 10
+    assert summary["counts"]["train_phone"] == 3 and summary["counts"]["val_phone"] == 1
+    names = [r.image.stem for r in yolo_data.load_split(tmp_path / "phones" / "train")]
+    assert sum(n.startswith("train_") for n in names) == 3
+    assert not any(n.startswith("val_") for n in names)
+    (phone / "val" / "labels" / "val.txt").write_text("1 0.55 0.53 0.1 0.06\n")
+    with pytest.raises(ValueError, match="class 0"):
+        bds.build(photos, labels, {"munich": munich}, tmp_path / "wrong", phone=phone)
+    (phone / "val" / "labels" / "val.txt").write_text("0 0.55 0.53 0.1 0.06\n")
+    for kind, ending in (("images", "png"), ("labels", "txt")):
+        folder = phone / "train" / kind
+        (folder / "more").mkdir()
+        shutil.copy(folder / f"train.{ending}", folder / "more" / f"train.{ending}")
+    with pytest.raises(ValueError, match="two photos are named train"):
+        bds.build(photos, labels, {"munich": munich}, tmp_path / "twice", phone=phone)
+    with pytest.raises(ValueError, match="final-test"):
+        bds.build(photos, labels, {"munich": munich}, tmp_path / "ood", phone=tmp_path / "data-ood")
 
     with pytest.raises(ValueError, match="not empty"):
         bds.build(photos, labels, {"munich": munich}, out)

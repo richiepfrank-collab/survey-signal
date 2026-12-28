@@ -2,7 +2,7 @@
 
 Model binaries are never committed. Survey Signal loads only a local model directory
 supplied through `MINEMARK_MODEL` (and, optionally, an experimental second one through
-`MINEMARK_SECOND_MODEL`); it never downloads weights while serving.
+`MINEMARK_SECOND_MODEL`, with its own cut-off in `MINEMARK_SECOND_CONF`); it never downloads weights while serving.
 
 ## Staged baseline
 
@@ -478,7 +478,7 @@ grass 8.2 / 20.3 / 19.5 / 34.6.
   at 5 proposals per tile. They match or beat the generic model at the other three levels.
 - **It does not replace the generic model.** In 3-1 at 0.15 it finds 49 to 53 of the 113 other items against
   85; seed 1 misses, for example, both M6A1 rockets, the pressure cooker and all four drill rounds.
-- If one is used, use seed 1: it has the best score on the gravel flight (0.57 against 0.45 and 0.50), the
+- Of these three, use seed 1 (a later run is now recommended instead, see the 0.20 cut-off section below): it has the best score on the gravel flight (0.57 against 0.45 and 0.50), the
   measure reserved for choosing. SHA-256 `1ce750143323f490e8ce2eb968c40e2644f879d2fa4c7847554092ae1c95e071`;
   not published.
 - Detections of all three were viewed. The hits are real mines; the strongest false alarms are torn paper
@@ -658,10 +658,85 @@ cut-off for seed 1 does the same or better:
 | Seed 3 at 0.15 | 1,178 / 717 | 188 |
 | Seed 1 at 0.20 | 700 / 691 | 187 |
 
-Seed 1 at 0.15 stays the recommended second detector, experimental and off by default, because it finds the most PFM-1. The cost
+Seed 1 at 0.15 stayed the recommended second detector after this test, because it finds the most PFM-1 (replaced on 2026-12-27, see the
+0.20 cut-off section below). The cost
 in false alarms on dry ground stands. The limits of the section above apply here too, and all these test images have now been
 used for many comparisons. SHA-256, not published: run 1 `4de4e61d1bca4a6d406885371b778a89c2583073ebd73aa85f0ede49d3effb29`, run 2
 `956f15af0e137c2744de32ca28d5dc646014e3095701be515ae0b6f956b99dd3`, run 3 `a2a908fd308550b60f3387a9123ca0a6d28050e81a227aec62552ef9f2501e1a`.
+
+### Trained with phone photos of more PFM-1 (2026-12-27): more other items found, but over the dry-ground limit
+
+Until now every training mine came from one research group. Three new runs, with the settings of the earlier seeds and the
+dry ground of the section above in the training set, also learned from 99 phone photos of PFM-1 from two other sources (`data/README.md`). Half of the pasted PFM-1 were cut from them, and three quarters
+of those were repainted in olive, brown, sand, grey or green. Rules were written before training (`tasks/todo.md`). The run with the
+best validation score, run 2, is the one judged. These scores (gravel flight plus held-out phone photos) are not comparable with the earlier ones.
+
+Generic model plus each second detector at 0.15; brackets show the generic model alone at the same review effort. Dry-ground and DRC
+counts use the 4 to 80 cm filter.
+
+| | Needed | Old seed 1 | New run 1 | **New run 2** | New run 3 |
+|---|---|---|---|---|---|
+| Validation score | | | 0.454 | **0.482** | 0.463 |
+| Mosaics at or under 2.1 times the generic candidates | 5 of 10 | 2 | 2 | **3** | 2 |
+| Candidates added on the ten mosaics, total / median per tile | | 1,564 / 2.3 | 1,848 / 2.7 | **954 / 1.4** | 2,686 / 4.5 |
+| PFM-1 in DRC 3-1, of 18 | 14 | 16 (5) | 16 (3) | **14 (3)** | 18 (5) |
+| PFM-1 in DRC 19-1, of 10 | 8 | 9 (6) | 8 (6) | **9 (6)** | 9 (7) |
+| PFM-1 on dry grass, of 57 | 47 | 50 (47) | 49 (47) | **49 (47)** | 49 (48) |
+| Other items in 3-1 / 19-1, of 113 / 21 | | 94 / 16 (100 / 15) | 107 / 15 (99 / 15) | **107 / 19 (99 / 14)** | 105 / 16 (101 / 15) |
+| SULAND_v2 USA, US4 to US10, about 30 px, PFM-1 of 1,917 | | 1,483 (1,444) | 1,528 (1,440) | **1,527 (1,439)** | 1,559 (1,442) |
+
+- **Failed.** Run 2 stays within the dry-ground limit on three of the ten mosaics, not five. It keeps the PFM-1 found before. A third rule
+  used a survey whose owners have been asked about terms, so its outcome is not given here, good or bad. All three were needed, so the
+  verdict is the same either way.
+- **The new pictures helped with other items.** All three new runs find 105 to 107 of the 113 in 3-1, the six earlier ones 94 to 98.
+  That is more than the spread between runs, though the image is the same one used many times before.
+- **On PFM-1 in the DRC and dry-grass images there is no gain:** 72 of 85 for run 2 against 75 for seed 1.
+- **SULAND_v2 USA** is handheld, ground-level video shrunk to imitate survey height, not a drone survey. The lead over the generic model
+  grows from 39 to between 88 and 117 mines, but the new photos may come from the college that filmed it.
+- **False alarms still vary by chance:** run 2 adds fewer than seed 1, runs 1 and 3 add more, and run 3 almost three times as many as run 2. The strongest marks of run 2 were viewed:
+  pale stones with a shadow, dark patches, survey markers, glare, leaves and yellow flowers. None looked like a mine.
+
+**A cut-off of 0.20 for run 2 would meet the dry-ground limit** (7 of 10 mosaics, 526 candidates added) and still keep 14 of 18, 9 of
+10 and 48 of 57. This was noticed only after seeing the scores, on the images used to judge it, so it is an idea to test and not a result.
+Seed 1 at 0.20 is similar there (5 of 10, 700 added; 15, 9 and 50). It needed dry ground that none of these runs had seen, with the rule set first; the next section has that test.
+
+At 0.15, seed 1 stays the better choice. The thesis and green replica photos of the
+sections above were used for this training, so they are no longer a test for these runs. SHA-256, not published:
+run 1 `8b9cdeeb100343275feb1c7f7009e6eae8fda5ba534c48c02db5ed6ebfefa26b`, run 2
+`3e397e7b281d2063a9ffcc0d280806b6e468dd32c7d3898545d26179cc812f37`, run 3 `198eec203f27a4d6f61243d561943a8e04f97f59552f2b8264f3db8e29ff924c`.
+
+### Run 2 at a cut-off of 0.20, on dry ground no detector had seen (2026-12-27): passed
+
+The 0.20 cut-off above was picked after seeing the scores, so it got its own test, with the rules and the list of places
+committed before any detector ran (`tasks/todo.md`). Twelve places in Australia, Tibet, Mexico, South Africa and the US,
+each at least 100 km from every place used before (`data/README.md`), 60 random windows of 1024 px each. Generic model at 0.15
+plus the second detector at the cut-off shown, 4 to 80 cm:
+
+| Second detector | Places at or under 2.1 times the generic candidates | Candidates added, total | Added per tile, median place | The seven clearly dry places alone |
+|---|---|---|---|---|
+| **Run 2 at 0.20 (judged)** | **10 of 12** (6 needed) | **1,013** (under 2,950 needed) | 1.3 | 7 of 7 |
+| Seed 1 at 0.15 (used until now) | 2 | 2,950 | 4.2 | 1 of 7 |
+| Seed 1 at 0.20 | 8 | 1,456 | 1.9 | 5 of 7 |
+| Run 2 at 0.15 | 5 | 2,011 | 2.3 | 3 of 7 |
+| Run 1 at 0.15 / 0.20 | 3 / 9 | 2,728 / 1,327 | 3.3 / 1.7 | 1 / 6 of 7 |
+| Run 3 at 0.15 / 0.20 | 2 / 6 | 3,621 / 1,688 | 4.5 / 2.2 | 1 / 3 of 7 |
+
+- **Passed, both rules.** The two places over the limit are the New Mexico and Texas ones (2.11 and 2.18 times), two of the five mixed
+  ones, where the generic model marks about one thing per tile. A second count, written separately, gives the same totals.
+- **The higher cut-off does most of the work:** it helps seed 1 too. At the same 0.20, run 2 still adds 30% fewer candidates.
+- **What it costs in finds**, seen before this test on the usual images: 14 of 18 PFM-1 in DRC 3-1, 9 of 10 in 19-1 and 48 of 57 on dry grass,
+  against 16, 9 and 50 for seed 1 at 0.15; other items 103 of 113 and 16 of 21, against 94 and 16. On SULAND_v2 USA (handheld, shrunk to
+  about 30 px) 1,470 of 1,917 PFM-1, 50 more than the generic model at the same effort; seed 1 at 0.15 finds 1,483, 39 more.
+- **What it marks** (eight strongest per place viewed): stones, mostly with a shadow, dark patches, pieces of wood, foil and other litter. None
+  looked like a mine.
+
+**Run 2 at 0.20 is now the recommended second detector**, still experimental and off by default. Set `MINEMARK_SECOND_CONF=0.20`; the
+main detector keeps its own cut-off (`MINEMARK_CONF`, 0.15). Run through the real upload path on 20 of these windows (Arizona), the app gave
+the same 67 candidates as the test, picture by picture.
+
+Limits: no known mines at these places, so this says nothing about finding them, and that they hold none rests on where they are. Five of
+the 12 places are mixed ground with plants, buildings or tracks, because too few clearly dry ones were found. At 4.2 to 9.0 mm per pixel a
+PFM-1 would be only 13 to 29 px long.
 
 ## Fine-tuned model (2026-12-25): do not use
 
