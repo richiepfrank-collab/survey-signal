@@ -1057,16 +1057,26 @@ sets that were test sets until now: the "honors thesis" photos (CC BY 4.0) and p
 - [x] **Photos:** only those looking steeply down, sorted earlier in two passes that saw no detections: 121 thesis photos (80 scenes) and 32 green ones. 20
       thesis scenes (27 photos) and 6 green ones are held out for choosing checkpoints. 21 training photos are left out: a white paper tag on the
       mine gives it away (19), or the cut-out is broken (2).
-- [ ] **Set:** `scripts/build_drone_set.py --phone`, with the dry ground of the last run: each phone photo in three directions, and half of the
+- [x] **Set:** `scripts/build_drone_set.py --phone`, with the dry ground of the last run: each phone photo in three directions, and half of the
       pasted PFM-1 cut out of these photos, three quarters of them repainted in olive, brown, sand, grey or green. The rest as before.
-- [ ] **Training:** the settings of the earlier seeds (600 steps, generic model as the start). Best epoch by PFM-1 on the held-out photos, now
+- [x] **Training:** the settings of the earlier seeds (600 steps, generic model as the start). Best epoch by PFM-1 on the held-out photos, now
       gravel plus phone. Three seeds, all reported; the one with the best score is judged.
-- [ ] **Pass, all three needed**, generic model plus the new one at 0.15:
+- [x] **Pass, all three needed**, generic model plus the new one at 0.15 (checked; **failed** on rule 2):
       1. ROCX 2025, another source seen from a drone: at least 10 more of the 110 PFM-1 than the generic model at the same effort, the rule
          set for seed 1. The outcome stays private until the owners answer about terms.
       2. Dry ground: at most 2.1 times the generic candidates on at least five of the ten mosaics, as before.
       3. Old finds kept: at least 14 of 18 in DRC 3-1, 8 of 10 in 19-1 and 47 of 57 on dry grass.
-- [ ] Also shown: SULAND_v2 USA at 30 px, other items, and the strongest candidates viewed.
+- [x] Also shown: SULAND_v2 USA at 30 px, other items, and the strongest candidates viewed.
 
 Limits known beforehand: the plan was made after the ROCX run was seen, so ROCX is not a fully blind test of it; the held-out phone photos show the same few
 mines as the training ones; the thesis photos may come from the college that filmed SULAND_v2 USA. If it passes it stays experimental and off by default.
+
+**Review (2026-12-27):** run 2 had the best validation score (0.482 against 0.454 and 0.463) and is the one judged.
+
+- Rule 1: checked; the outcome is kept private until the owners answer. Rule 2: **failed**, 3 of 10 mosaics (5 needed). Rule 3: passed, 14 of
+  18, 9 of 10 and 49 of 57. All three were needed, so it fails whatever rule 1 says. Seed 1 stays the recommended second detector.
+- Better than seed 1 on two counts: 954 added candidates on dry ground against 1,564, and 107 of 113 other items in DRC 3-1 against 94. No
+  gain on PFM-1 in the DRC and dry-grass images. Numbers and limits: `models/README.md`.
+- The mosaics for the SULAND_v2 check were reused from the earlier run; the script first reproduced the stored generic results.
+- [ ] Next, if the user agrees: test run 2 with a cut-off of 0.20 on dry ground that no run has seen, rule set first. The app has one cut-off
+      for both detectors, so this would also need a separate setting.

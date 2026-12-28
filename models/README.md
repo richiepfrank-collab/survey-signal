@@ -663,6 +663,47 @@ in false alarms on dry ground stands. The limits of the section above apply here
 used for many comparisons. SHA-256, not published: run 1 `4de4e61d1bca4a6d406885371b778a89c2583073ebd73aa85f0ede49d3effb29`, run 2
 `956f15af0e137c2744de32ca28d5dc646014e3095701be515ae0b6f956b99dd3`, run 3 `a2a908fd308550b60f3387a9123ca0a6d28050e81a227aec62552ef9f2501e1a`.
 
+### Trained with phone photos of more PFM-1 (2026-12-27): more other items found, but over the dry-ground limit
+
+Until now every training mine came from one research group. Three new runs, with the settings of the earlier seeds, also learned from
+99 phone photos of PFM-1 from two other sources (`data/README.md`). Half of the pasted PFM-1 were cut from them, and three quarters
+of those were repainted in olive, brown, sand, grey or green. Rules were written before training (`tasks/todo.md`). The run with the
+best validation score, run 2, is the one judged. These scores (gravel flight plus held-out phone photos) are not comparable with the earlier ones.
+
+Generic model plus each second detector at 0.15; brackets show the generic model alone at the same review effort. Dry-ground and DRC
+counts use the 4 to 80 cm filter.
+
+| | Needed | Old seed 1 | New run 1 | **New run 2** | New run 3 |
+|---|---|---|---|---|---|
+| Validation score | | | 0.454 | **0.482** | 0.463 |
+| Mosaics at or under 2.1 times the generic candidates | 5 of 10 | 2 | 2 | **3** | 2 |
+| Candidates added on the ten mosaics, total / median per tile | | 1,564 / 2.3 | 1,848 / 2.7 | **954 / 1.4** | 2,686 / 4.5 |
+| PFM-1 in DRC 3-1, of 18 | 14 | 16 (5) | 16 (3) | **14 (3)** | 18 (5) |
+| PFM-1 in DRC 19-1, of 10 | 8 | 9 (6) | 8 (6) | **9 (6)** | 9 (7) |
+| PFM-1 on dry grass, of 57 | 47 | 50 (47) | 49 (47) | **49 (47)** | 49 (48) |
+| Other items in 3-1 / 19-1, of 113 / 21 | | 94 / 16 (100 / 15) | 107 / 15 (99 / 15) | **107 / 19 (99 / 14)** | 105 / 16 (101 / 15) |
+| SULAND_v2 USA, US4 to US10, about 30 px, PFM-1 of 1,917 | | 1,483 (1,444) | 1,528 (1,440) | **1,527 (1,439)** | 1,559 (1,442) |
+
+- **Failed.** Run 2 stays within the dry-ground limit on three of the ten mosaics, not five. It keeps the PFM-1 found before. A third rule
+  used a survey whose owners have been asked about terms, so its outcome is not given here, good or bad. All three were needed, so the
+  verdict is the same either way.
+- **The new pictures helped with other items.** All three new runs find 105 to 107 of the 113 in 3-1, the six earlier ones 94 to 98.
+  That is more than the spread between runs, though the image is the same one used many times before.
+- **On PFM-1 in the DRC and dry-grass images there is no gain:** 72 of 85 for run 2 against 75 for seed 1.
+- **SULAND_v2 USA** is handheld, ground-level video shrunk to imitate survey height, not a drone survey. The lead over the generic model
+  grows from 39 to between 88 and 117 mines, but the new photos may come from the college that filmed it.
+- **False alarms still vary by chance:** run 2 adds fewer than seed 1, runs 1 and 3 add more, and run 3 almost three times as many as run 2. The strongest marks of run 2 were viewed:
+  pale stones with a shadow, dark patches, survey markers, glare, leaves and yellow flowers. None looked like a mine.
+
+**A cut-off of 0.20 for run 2 would meet the dry-ground limit** (7 of 10 mosaics, 526 candidates added) and still keep 14 of 18, 9 of
+10 and 48 of 57. This was noticed only after seeing the scores, on the images used to judge it, so it is an idea to test and not a result.
+Seed 1 at 0.20 is similar there (5 of 10, 700 added; 15, 9 and 50). It needs dry ground that none of these runs has seen, with the rule set first.
+
+Seed 1 stays the recommended second detector until then, experimental and off by default. The thesis and green replica photos of the
+sections above were used for this training, so they are no longer a test for these runs. SHA-256, not published:
+run 1 `8b9cdeeb100343275feb1c7f7009e6eae8fda5ba534c48c02db5ed6ebfefa26b`, run 2
+`3e397e7b281d2063a9ffcc0d280806b6e468dd32c7d3898545d26179cc812f37`, run 3 `198eec203f27a4d6f61243d561943a8e04f97f59552f2b8264f3db8e29ff924c`.
+
 ## Fine-tuned model (2026-12-25): do not use
 
 > Trained with the loss fault described above, found on 2026-12-26. The fault does not explain its
