@@ -1085,10 +1085,15 @@ mines as the training ones; the thesis photos may come from the college that fil
 Question: does run 2 of the phone-photo training stay within the false-alarm limit at 0.20? That cut-off was picked after seeing the ten test
 mosaics, so they cannot answer it. The user agreed to this test. **Rules set before looking at any candidate picture:**
 
-- [ ] **Places:** open drone mosaics with a stated open licence, 3 to 9.5 mm per pixel, at least 100 km from the ten test mosaics and the 11
+- [x] **Places:** open drone mosaics with a stated open licence, 3 to 9.5 mm per pixel, at least 100 km from the ten test mosaics and the 11
       training surveys and 20 km from each other, one per place. Chosen by eye from overview pictures, before any detector runs, for mostly bare or thinly covered dry
       ground (sand, gravel, stones, clay, steppe). Not beaches, crops, lawns or towns. Aim for 12, at least 8. If fewer are found, the
       test is reported as not possible.
+- **Chosen before any detector ran.** Of 98 places viewed (97 GeoNadir surveys and one Zenodo mosaic), two reviewers who saw only pictures and the
+      criteria above rated the 97. Seven are clearly dry ground: GeoNadir 2506, 8042, 10962 (Australia), 16520 (Mexico), 17441 (Arizona), 4369
+      (Washington State), and the [Nima gravel fan, Tibet](https://zenodo.org/records/4899184), found later and viewed only by the author of
+      this test. To reach 12, the best of those that both reviewers put at 50% or more bare dry ground, without towns or streams: 7880 (Australia),
+      17733 (New Mexico), 18908 and 19027 (South Africa), 20897 (Texas). Six of 12 must hold; the seven clear ones are also shown alone.
 - [ ] **Sample:** as before: 60 random windows of 1024 px per place with the same fixed seed, only where the whole window has data. A place that
       cannot be read or has no room for 60 windows is named and replaced before any detector runs, never after.
 - [ ] **Run:** the app's own detection, merging and size code. Generic model at 0.15 plus run 2 at 0.20, 4 to 80 cm.
