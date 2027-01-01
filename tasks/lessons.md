@@ -2,6 +2,9 @@
 
 Project-specific lessons (see `GovernanceFile.md`, rule 3). Newest first.
 
+- **2026-12-31 — Measure how tight other people's boxes are before choosing what counts as found.** The labels in a new test set were typically
+  1.43 times as long as the mine, so the usual overlap rule marked many well-placed finds as misses and even changed which side led. Rule: look at the
+  boxes first, fix a rule that suits them before any detector runs, and still report the usual measure when it disagrees.
 - **2026-12-27 — Settle the terms before publishing results on someone's data.** A test on a survey with no stated licence was
   written up before its owners had been asked. Rule: when a source states no terms, ask first, and keep results, pictures and positions out of commits, build titles and pull requests until the answer.
 - **2026-12-27 — Three seeds show whether a data change did anything.** One retrained run was quieter on dry ground than the

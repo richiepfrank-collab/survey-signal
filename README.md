@@ -66,7 +66,9 @@ detector found each candidate, what each one called it, and which images the sec
 and always mark the second as experimental. On resized phone photos of mines from other sources seed 1
 helped where mines were small in the picture (about 20 to 43 pixels long), not where they were
 larger, and showed no clear gain on grass at that size. Neither detector found dark mines part hidden by autumn leaves:
-of 115 views, the two together found 5 (also seed 1). How well it works on a drone survey from another source is not established, so do not assume that it does. The two detectors' confidence values are not comparable. If the second model is configured
+of 115 views, the two together found 5 (also seed 1). On 131 drone photos from another source (by Luca Nicolae,
+CC BY 4.0), shrunk to survey size, run 2 beside the generic model found 438 of 462 sightings of pale blue PFM-1 replicas, against 376 for
+the generic model with as many candidates. Those replicas stand out, and the photos are not a survey, so do not expect such figures in the field. The two detectors' confidence values are not comparable. If the second model is configured
 but cannot be loaded, uploads are refused; it is never skipped silently. Results, limits, and the
 checksums of the models tested are in [models/README.md](models/README.md); their weights are not
 published.

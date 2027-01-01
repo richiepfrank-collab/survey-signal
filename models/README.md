@@ -738,6 +738,46 @@ Limits: no known mines at these places, so this says nothing about finding them,
 the 12 places are mixed ground with plants, buildings or tracks, because too few clearly dry ones were found. At 4.2 to 9.0 mm per pixel a
 PFM-1 would be only 13 to 29 px long.
 
+### Run 2 on drone photos of PFM-1 from another source (2026-12-31): passed
+
+Photos and labels by **Luca Nicolae** ([original_landmines](https://huggingface.co/datasets/Luca207/original_landmines), CC BY 4.0), used with
+the owner's agreement: 131 drone photos from six flights, 462 sightings of exact 3D-printed PFM-1 replicas. None of the photos
+were in run 2's training set, and their maker has no known link to it. The rules were committed before any detector ran (`tasks/todo.md`).
+Each photo was shrunk until a mine is 30 px long, about 4 mm per pixel. Both sides get the same number of candidates; no size filter.
+
+| Mine length | Candidates, both sides | **Generic at 0.15 + run 2 at 0.20** | Generic alone, same number | Generic alone at 0.15 (its candidates) | Flights ahead |
+|---|---|---|---|---|---|
+| **30 px (judged)** | 7,405 | **438 of 462 (95%)** | 376 (81%) | 360 (5,783) | **6 of 6** |
+| 20 px | 4,244 | 408 (88%) | 303 (66%) | 285 (3,461) | 6 |
+| 43 px | 13,377 | 454 (98%) | 419 (91%) | 412 (10,606) | 4, two level |
+
+Unshrunk photos are still being scored and will be added; they are not part of the judgement.
+
+- **Passed, both rules:** 62 more mines (23 needed) and ahead in six flights (four needed). A second count, written separately, gives
+  the same totals in every row.
+- **The gain depends on the ground.** Flight C (grass and wheel tracks) 87 of 95 against 57, E (stubble and a gravel track) 52 of 55 against 42,
+  F (grass, soil and litter) 69 of 76 against 56, D (stubble) 65 of 69 against 58. On the mostly bare soil of A and B the generic model already finds nearly all: 65 of 66 against 64, 100 of 101 against 99,
+  so "six of six" sounds stronger than it is: C alone gives 30 of the 62.
+- **One measure goes the other way.** Counting only candidates that overlap the label by at least half, the pair finds 193 and the generic model
+  210. The labels are loose: their longer side is typically 1.43 times the mine, so a mark that fits the mine closely can fail. Run 2's marks are
+  typically 0.99 times the mine's length, the generic model's 1.11, which fits that explanation but does not prove it. At an overlap of 0.3 the pair
+  leads, 353 against 340. This measure was listed beforehand as not judged. The test shows mines pointed at, not outlined better.
+- **Luck explains almost none of it:** with the labels moved to random places in the same photos, either side "finds" about 3.
+- **Seed 1 at 0.15 in place of run 2** finds 442 with 10,434 candidates, against 400 for the generic model with as many, ahead in four flights. Four more
+  mines than run 2 for 3,029 more candidates, so run 2 stays the recommended one. The 4 to 80 cm filter changes little: 438 against 378.
+- **The lead shrinks as mines get larger in the picture:** 105 more at 20 px, 62 at 30, 35 at 43 (where 48 photos had to be enlarged). Do not carry it
+  over to closer pictures.
+- **Still a lot to look at:** 57 candidates per photo for 3.5 mines, 47 with the size filter.
+- **The 24 missed mines** are plain to a person: half hidden in grass or under twigs, but also whole ones on open stubble and gravel. The strongest false
+  alarms of run 2 are pale stones, a blue barrel's opening, litter, sticks, a shoe and people.
+
+Seen afterwards, so an idea and not a result: run 2 alone at 0.20 finds 430 with only 3,079 candidates. It must not replace the generic model, because in
+the DRC images models of this kind miss many items of other types.
+
+Limits: nearly all the mines are one pale blue that stands out on this ground, so the figures flatter both detectors. The same few mines recur from photo
+to photo, so 462 sightings are far fewer mines, and three of the six flights are from one evening. The photos were taken low and shrunk, which leaves them sharper than photos from survey height. This is
+not a survey: no flight pattern, one owner, one kind of mine, no other munitions.
+
 ## Fine-tuned model (2026-12-25): do not use
 
 > Trained with the loss fault described above, found on 2026-12-26. The fault does not explain its

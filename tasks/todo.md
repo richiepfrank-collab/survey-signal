@@ -1138,17 +1138,30 @@ cut-offs used, for either detector; that was so before and is not changed here.
 The owner agreed to testing and training on 2026-12-31 and added the licence. 131 photos from above, 464 boxes, three days in October 2024 and January
 2025. **Fixed before any detector ran (2026-12-31), after viewing every photo and box:**
 
-- [ ] **Mines:** 462 boxes. Two are left out: a pale stone and a bright turquoise object. The boxes vary in tightness, so the length of a mine in
+- [x] **Mines:** 462 boxes. Two are left out: a pale stone and a bright turquoise object. The boxes vary in tightness, so the length of a mine in
       each photo (31 to 139 px) was measured from its outline, and by eye in five photos where the outline failed.
-- [ ] **Size:** each photo is shrunk so that a mine is 30 px long, about 4 mm per pixel, as in a survey. Then the app's own detection and merging.
-- [ ] **Found** means: the middle of a candidate lies in the box, and its longer side is 0.5 to 2 times the mine's length. One candidate per mine.
-- [ ] **Judged:** the recommended pair, generic model at 0.15 plus run 2 at 0.20, against the generic model alone with the same total number of
+- [x] **Size:** each photo is shrunk so that a mine is 30 px long, about 4 mm per pixel, as in a survey. Then the app's own detection and merging.
+- [x] **Found** means: the middle of a candidate lies in the box, and its longer side is 0.5 to 2 times the mine's length. One candidate per mine.
+- [x] **Judged:** the recommended pair, generic model at 0.15 plus run 2 at 0.20, against the generic model alone with the same total number of
       candidates (its strongest ones, down to 0.01). No size filter.
-- [ ] **Pass, both needed:** the pair finds at least 23 more of the 462 (5%), and it is ahead in at least four of the six flights (A to F,
+- [x] **Pass, both needed:** the pair finds at least 23 more of the 462 (5%), and it is ahead in at least four of the six flights (A to F,
       starting 8 October 20:26 and 20:38, 20 October 23:02, 11 January 21:52, 22:01 and 23:02 in the file names). If the generic model alone already finds 95%, there is no room to compare; that is reported as such, not as a pass.
-- [ ] Also shown, not judged: mines at 20 and 43 px and the photos unshrunk; seed 1 at 0.15 in place of run 2; overlap of at least 0.5 with the box;
+- [x] Also shown, not judged: mines at 20 and 43 px and the photos unshrunk; seed 1 at 0.15 in place of run 2; overlap of at least 0.5 with the box;
       the 4 to 80 cm filter; candidates per photo; missed mines and strongest false alarms viewed. A second count is written separately.
 - No training on these photos before the result is recorded. If they are used for training later, they stop being a test.
 
 Limits known beforehand: nearly all the mines have one pale blue colour that stands out on most of this ground, so the figures will flatter any
 detector. The same few mines recur from photo to photo. Photos taken low and shrunk are sharper than ones taken at survey height.
+
+**Result (2026-12-31): passed, both rules.** Full table in `models/README.md`.
+
+- At 30 px: the pair 438 of 462, the generic model alone 376 with the same 7,405 candidates (62 more; 23 needed), ahead in six of six flights (four needed).
+  The generic model is at 81%, below the 95% that would have left no room to compare.
+- At 20 px 408 against 303, at 43 px 454 against 419.
+- Overlap of at least 0.5 goes the other way, 193 against 210: the labels are typically 1.43 times as long as the mine, so closely fitting marks fail.
+- By luck alone (labels moved to random places) either side would find about 3.
+- Second count, written separately: the same totals. It also pointed out the uneven gain (30 of the 62 in flight C) and the shrinking lead at larger sizes.
+- None of these photos were in run 2's training set (checked against its source list and by comparing pictures).
+- All 24 missed mines and the 35 strongest false alarms of run 2 viewed.
+- The background run reached its two-hour limit before the last two extra sizes; they were started again and will be added. The judged sizes were complete.
+- **Next:** the user decides whether these photos may be used for training, which would end their use as a test.
