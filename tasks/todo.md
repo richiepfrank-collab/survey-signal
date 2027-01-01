@@ -1157,11 +1157,11 @@ detector. The same few mines recur from photo to photo. Photos taken low and shr
 
 - At 30 px: the pair 438 of 462, the generic model alone 376 with the same 7,405 candidates (62 more; 23 needed), ahead in six of six flights (four needed).
   The generic model is at 81%, below the 95% that would have left no room to compare.
-- At 20 px 408 against 303, at 43 px 454 against 419.
+- At 20 px 408 against 303, at 43 px 454 against 419, unshrunk 451 against 411 (21,991 candidates).
 - Overlap of at least 0.5 goes the other way, 193 against 210: the labels are typically 1.43 times as long as the mine, so closely fitting marks fail.
 - By luck alone (labels moved to random places) either side would find about 3.
 - Second count, written separately: the same totals. It also pointed out the uneven gain (30 of the 62 in flight C) and the shrinking lead at larger sizes.
 - None of these photos were in run 2's training set (checked against its source list and by comparing pictures).
 - All 24 missed mines and the 35 strongest false alarms of run 2 viewed.
-- The background run reached its two-hour limit before the last two extra sizes; they were started again and will be added. The judged sizes were complete.
+- The background run reached its two-hour limit before the last two extra sizes; they were started again and finished at 9:40 PM CST. The judged sizes were complete.
 - **Next:** the user decides whether these photos may be used for training, which would end their use as a test.

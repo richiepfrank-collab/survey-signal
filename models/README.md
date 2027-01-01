@@ -750,8 +750,7 @@ Each photo was shrunk until a mine is 30 px long, about 4 mm per pixel. Both sid
 | **30 px (judged)** | 7,405 | **438 of 462 (95%)** | 376 (81%) | 360 (5,783) | **6 of 6** |
 | 20 px | 4,244 | 408 (88%) | 303 (66%) | 285 (3,461) | 6 |
 | 43 px | 13,377 | 454 (98%) | 419 (91%) | 412 (10,606) | 4, two level |
-
-Unshrunk photos are still being scored and will be added; they are not part of the judgement.
+| Unshrunk, 31 to 139 px | 21,991 | 451 (98%) | 411 (89%) | 398 (17,324) | 5, one level |
 
 - **Passed, both rules:** 62 more mines (23 needed) and ahead in six flights (four needed). A second count, written separately, gives
   the same totals in every row.
@@ -765,8 +764,8 @@ Unshrunk photos are still being scored and will be added; they are not part of t
 - **Luck explains almost none of it:** with the labels moved to random places in the same photos, either side "finds" about 3.
 - **Seed 1 at 0.15 in place of run 2** finds 442 with 10,434 candidates, against 400 for the generic model with as many, ahead in four flights. Four more
   mines than run 2 for 3,029 more candidates, so run 2 stays the recommended one. The 4 to 80 cm filter changes little: 438 against 378.
-- **The lead shrinks as mines get larger in the picture:** 105 more at 20 px, 62 at 30, 35 at 43 (where 48 photos had to be enlarged). Do not carry it
-  over to closer pictures.
+- **The lead is smaller when mines are larger in the picture:** 105 more at 20 px, 62 at 30, 35 at 43 (where 48 photos had to be enlarged), 40 unshrunk.
+  Unshrunk photos give 168 candidates each, three times as many to review. Do not expect the lead at 30 px in closer pictures.
 - **Still a lot to look at:** 57 candidates per photo for 3.5 mines, 47 with the size filter.
 - **The 24 missed mines** are plain to a person: half hidden in grass or under twigs, but also whole ones on open stubble and gravel. The strongest false
   alarms of run 2 are pale stones, a blue barrel's opening, litter, sticks, a shoe and people.
