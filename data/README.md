@@ -35,8 +35,6 @@ route is a small real core plus objects pasted onto varied drone backgrounds.
 
 Only with someone's permission or access:
 
-- [Luca207/original_landmines](https://huggingface.co/datasets/Luca207/original_landmines): 131 sharp
-  drone frames with 464 boxes. **No licence is stated, so do not use it** unless the uploader grants one.
 - UNDP Ukraine, HALO Trust and UADamage field images, and two Oak Ridge National Laboratory
   collections (2026): described publicly, no download found.
 
@@ -62,7 +60,7 @@ they are training data (`--phone`, below) and no longer a test for anything trai
 |---|---|---|---|
 | "Honors thesis" photos, [copy in SafeMine](https://github.com/sunand284517/SafeMine/tree/main/Combined%20Landmine%20Detection.v1-all-images.yolov8) ([original](https://universe.roboflow.com/honors-thesis-rsqz3/combined-landmine-detection)) | 482 photos with 618 PFM-1 in several colours, on soil, gravel, leaves, grass and snow. **Used:** 121 look steeply down; 73 now train, 27 choose checkpoints, 21 left out | CC BY 4.0, stated in its files | Phone, stretched to 512 x 512; no author named; may share its origin with SULAND_v2 USA |
 | [phartmann04/pfm1-dataset](https://huggingface.co/datasets/phartmann04/pfm1-dataset) | 45 clips of a bright green replica on many grounds. **Used:** 32 frames; 26 now train, 6 choose checkpoints | CC0 | Phone; one very visible colour |
-| [Luca207/original_landmines](https://huggingface.co/datasets/Luca207/original_landmines) | 131 sharp drone frames straight down; mines about 70 px, on soil, stubble and gravel. **Best match** | None stated | Needs the owner's permission; pale, probably printed replicas |
+| [Luca207/original_landmines](https://huggingface.co/datasets/Luca207/original_landmines) | 131 sharp drone frames straight down; mines 31 to 139 px long, on soil, grass, stubble and gravel. **Test first, no training yet** | CC BY 4.0 since 2026-12-31; credit Luca Nicolae, who also [agreed to testing and training](https://huggingface.co/datasets/Luca207/original_landmines/discussions/2) | Exact 3D-printed replicas, all but one in the same pale blue; six flights, so the same mines recur; boxes vary in tightness and two are not mines |
 | [MineInsight](https://github.com/mariomlz99/MineInsight) (Royal Military Academy, Belgium) | 15 PFM-1 positions with RGB, seen from a ground robot; look like inert originals. **Used:** 237 frames, 14 mines | CC BY-NC-SA 4.0: keep the images out of this repository | Slanted view, one forest floor; links described as temporary (21 December 2026) |
 | [Oak Ridge National Laboratory](https://doi.org/10.2172/3384814) | Drone survey, thermal and RGB; four "makeshift" PFM-1 according to a search extract | Not seen | Report not opened; unknown whether images are released |
 

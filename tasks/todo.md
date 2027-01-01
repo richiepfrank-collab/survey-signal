@@ -813,8 +813,8 @@ One short run proves little: earlier ones differed by 9 and 15 PFM-1. Fixed befo
       - Ranges are resampled over mines, since frames repeat them. Also reported: both detectors together at 0.15 against
         the generic model at the same effort, and the other items (bottles, cans, other mines).
       - Not a survey: a leaf-covered forest floor near the ground. Low scores for both are expected.
-- [ ] Luca207/original_landmines: the user asked the owner on 2026-12-26 for permission to test and train; checked daily.
-      If granted, test on all 131 photos before any training.
+- [x] Luca207/original_landmines: the user asked the owner on 2026-12-26 for permission to test and train; checked daily.
+      If granted, test on all 131 photos before any training. Granted on 2026-12-31 (last section).
 
 **Review (2026-12-26):** seed 1 fails: 0 / 0, 0 / 0, 0 / 0 and 0 / 1 views at 1, 2, 5 and 10 per frame. The generic model is
 no better, so this scene is beyond both rather than a comparison between them.
@@ -1132,3 +1132,23 @@ cut-offs used, for either detector; that was so before and is not changed here.
 - [x] Two phone photos with the same name in different folders overwrote each other. The builder now refuses them; the set used had none.
 - [x] Tests that would have passed with the cut-off settings, or the phone photo safeguards, broken.
 - [x] Pixel sizes of the unseen places came from the catalogue; now read from the images. 96 surveys were viewed, not 97.
+
+## 2026-12-31 — Test on drone photos of PFM-1 from another source (Luca Nicolae, CC BY 4.0)
+
+The owner agreed to testing and training on 2026-12-31 and added the licence. 131 photos from above, 464 boxes, three days in October 2024 and January
+2025. **Fixed before any detector ran (2026-12-31), after viewing every photo and box:**
+
+- [ ] **Mines:** 462 boxes. Two are left out: a pale stone and a bright turquoise object. The boxes vary in tightness, so the length of a mine in
+      each photo (31 to 139 px) was measured from its outline, and by eye in five photos where the outline failed.
+- [ ] **Size:** each photo is shrunk so that a mine is 30 px long, about 4 mm per pixel, as in a survey. Then the app's own detection and merging.
+- [ ] **Found** means: the middle of a candidate lies in the box, and its longer side is 0.5 to 2 times the mine's length. One candidate per mine.
+- [ ] **Judged:** the recommended pair, generic model at 0.15 plus run 2 at 0.20, against the generic model alone with the same total number of
+      candidates (its strongest ones, down to 0.01). No size filter.
+- [ ] **Pass, both needed:** the pair finds at least 23 more of the 462 (5%), and it is ahead in at least four of the six flights (split by date and
+      breaks of more than two minutes). If the generic model alone already finds 95%, there is no room to compare; that is reported as such, not as a pass.
+- [ ] Also shown, not judged: mines at 20 and 43 px and the photos unshrunk; seed 1 at 0.15 in place of run 2; overlap of at least 0.5 with the box;
+      the 4 to 80 cm filter; candidates per photo; missed mines and strongest false alarms viewed. A second count is written separately.
+- No training on these photos before the result is recorded. If they are used for training later, they stop being a test.
+
+Limits known beforehand: nearly all the mines have one pale blue colour that stands out on most of this ground, so the figures will flatter any
+detector. The same few mines recur from photo to photo. Photos taken low and shrunk are sharper than ones taken at survey height.
