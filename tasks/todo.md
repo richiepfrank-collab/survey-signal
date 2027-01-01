@@ -1144,8 +1144,8 @@ The owner agreed to testing and training on 2026-12-31 and added the licence. 13
 - [ ] **Found** means: the middle of a candidate lies in the box, and its longer side is 0.5 to 2 times the mine's length. One candidate per mine.
 - [ ] **Judged:** the recommended pair, generic model at 0.15 plus run 2 at 0.20, against the generic model alone with the same total number of
       candidates (its strongest ones, down to 0.01). No size filter.
-- [ ] **Pass, both needed:** the pair finds at least 23 more of the 462 (5%), and it is ahead in at least four of the six flights (split by date and
-      breaks of more than two minutes). If the generic model alone already finds 95%, there is no room to compare; that is reported as such, not as a pass.
+- [ ] **Pass, both needed:** the pair finds at least 23 more of the 462 (5%), and it is ahead in at least four of the six flights (A to F,
+      starting 8 October 20:26 and 20:38, 20 October 23:02, 11 January 21:52, 22:01 and 23:02 in the file names). If the generic model alone already finds 95%, there is no room to compare; that is reported as such, not as a pass.
 - [ ] Also shown, not judged: mines at 20 and 43 px and the photos unshrunk; seed 1 at 0.15 in place of run 2; overlap of at least 0.5 with the box;
       the 4 to 80 cm filter; candidates per photo; missed mines and strongest false alarms viewed. A second count is written separately.
 - No training on these photos before the result is recorded. If they are used for training later, they stop being a test.
